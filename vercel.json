@@ -1,0 +1,26 @@
+{
+  "crons": [
+    {
+      "path": "/api/jobs/sync-status-poller",
+      "schedule": "*/15 * * * *"
+    },
+    {
+      "path": "/api/jobs/retry-sync",
+      "schedule": "0 * * * *"
+    }
+  ],
+  "functions": {
+    "app/api/**/*.ts": {
+      "maxDuration": 30
+    }
+  }
+}
+
+
+
+
+
+
+
+
+

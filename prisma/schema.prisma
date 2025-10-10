@@ -1,0 +1,524 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+  directUrl = env("DATABASE_URL")
+}
+
+enum Brand {
+  APU
+  PU
+  SBS
+  WB
+  SY
+  HL
+}
+
+enum DataSource {
+  BIGCOMMERCE
+  META
+  GOOGLE
+  WEBSITE
+  REFERRAL
+  OTHER
+}
+
+enum ContactRole {
+  ARCHITECT
+  CONTRACTOR
+  DESIGNER
+  HOMEOWNER
+  DISTRIBUTOR
+}
+
+enum MarketSegment {
+  RESIDENTIAL
+  COMMERCIAL
+  HOSPITALITY
+  PUBLIC
+}
+
+enum LeadStatus {
+  NEW
+  WORKING
+  NURTURE
+  QUALIFIED
+}
+
+enum AccountType {
+  CUSTOMER
+  PROSPECT
+  PARTNER
+}
+
+enum AcumaticaStatus {
+  PENDING
+  SYNCED
+  ERROR
+}
+
+enum OpportunityStage {
+  PROSPECTING
+  QUALIFIED
+  QUOTE_IN_PROGRESS
+  QUOTE_SENT
+  NEGOTIATION
+  CLOSED_WON
+  CLOSED_LOST
+}
+
+enum SyncStatus {
+  PENDING
+  SUCCESS
+  ERROR
+}
+
+enum InvoiceStatus {
+  PENDING
+  PAID
+  OVERDUE
+}
+
+enum EmailDirection {
+  OUTBOUND
+  INBOUND
+}
+
+enum EmailRelatedType {
+  LEAD
+  ACCOUNT
+  CONTACT
+  OPPORTUNITY
+  QUOTE
+  ORDER
+}
+
+enum UserRole {
+  ADMIN
+  SALES
+  OPS
+  VIEWER
+}
+
+model Lead {
+  id                    String        @id @default(uuid())
+  firstName             String
+  lastName              String
+  company               String?
+  email                 String?
+  phone                 String?
+  city                  String?
+  state                 String?
+  country               String?
+  brand                 Brand
+  dataSource            DataSource
+  productInterest       String?
+  contactRole           ContactRole?
+  marketSegment         MarketSegment?
+  leadScore             Int           @default(0)
+  status                LeadStatus    @default(NEW)
+  qualificationNotes    String?
+  duplicateConfidence   Float         @default(0)
+  convertedAccountId    String?
+  convertedContactId    String?
+  convertedOpportunityId String?
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+
+  // Relations
+  convertedAccount      Account?      @relation("LeadConvertedAccount", fields: [convertedAccountId], references: [id])
+  convertedContact      Contact?      @relation("LeadConvertedContact", fields: [convertedContactId], references: [id])
+  convertedOpportunity  Opportunity? @relation("LeadConvertedOpportunity", fields: [convertedOpportunityId], references: [id])
+  emailMessages         EmailMessage[]
+
+  @@index([email])
+  @@index([phone])
+  @@index([brand])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model Account {
+  id                String          @id @default(uuid())
+  name              String
+  type              AccountType
+  website           String?
+  billingAddress    Json?
+  shippingAddress   Json?
+  customerIdAcu     String?         @unique
+  acumaticaStatus   AcumaticaStatus @default(PENDING)
+  primaryBrand      Brand
+  taxZone           String?         // Avatax tax zone
+  taxRegistrationId String?         // Tax registration ID
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  // Relations
+  contacts          Contact[]
+  opportunities     Opportunity[]
+  orders            Order[]
+  convertedLeads    Lead[]          @relation("LeadConvertedAccount")
+  emailMessages     EmailMessage[]
+  customerSyncs     CustomerSync[]
+
+  @@index([type])
+  @@index([primaryBrand])
+  @@index([customerIdAcu])
+  @@index([taxZone])
+}
+
+model Contact {
+  id                String        @id @default(uuid())
+  accountId         String
+  firstName         String
+  lastName          String
+  email             String        @unique
+  phone             String?
+  title             String?
+  contactRole       ContactRole?
+  brandPreference   Brand?
+  marketingOptIn    Boolean       @default(false)
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  // Relations
+  account           Account       @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  opportunities     Opportunity[]
+  convertedLeads    Lead[]        @relation("LeadConvertedContact")
+  emailMessages     EmailMessage[]
+
+  @@index([email])
+  @@index([accountId])
+}
+
+model Opportunity {
+  id                    String            @id @default(uuid())
+  accountId             String
+  primaryContactId      String?
+  stage                 OpportunityStage  @default(PROSPECTING)
+  useCase               String?
+  estimatedInstallDate  DateTime?
+  budget                Decimal?
+  probability           Int               @default(10)
+  primaryBrand          Brand
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
+
+  // Relations
+  account               Account           @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  primaryContact        Contact?          @relation(fields: [primaryContactId], references: [id])
+  quotes                Quote[]
+  orders                Order[]
+  convertedLeads        Lead[]            @relation("LeadConvertedOpportunity")
+  emailMessages         EmailMessage[]
+
+  @@index([accountId])
+  @@index([stage])
+  @@index([primaryBrand])
+}
+
+model Product {
+  id            String    @id @default(uuid())
+  name          String
+  sku           String    @unique
+  family        String?
+  active        Boolean   @default(true)
+  standardPrice Decimal
+  brand         Brand
+  finish        String?
+  material      String?
+  dimensions    String?
+  itemIdAcu     String
+  uom           String?
+  itemClass     String?
+  imageUrl      String?
+  specUrl       String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Relations
+  quoteLines    QuoteLine[]
+  orderLines    OrderLine[]
+
+  @@index([sku])
+  @@index([brand])
+  @@index([active])
+  @@index([itemIdAcu])
+}
+
+model Quote {
+  id                String      @id @default(uuid())
+  opportunityId     String
+  number            String      @unique
+  expirationDate    DateTime?
+  terms             String?
+  billTo            Json?
+  shipTo            Json?
+  headerDiscountPct Float       @default(0)
+  tax               Decimal     @default(0)
+  taxZone           String?     // Avatax tax zone
+  taxRate           Float?      // Tax rate percentage
+  shipping          Decimal     @default(0)
+  syncStatus        SyncStatus  @default(PENDING)
+  lastSyncError     String?
+  payloadAcu        Json?
+  acumaticaQuoteId  String?
+  pdfUrl            String?
+  emailThreadId     String?
+  
+  // Acumatica-specific fields based on real data
+  orderType         String?     // OrderType (QT for quotes)
+  status            String?     // Status (Completed, Canceled, On Hold)
+  customerIdAcu     String?     // CustomerID from Acumatica
+  externalRef       String?     // ExternalRef
+  description       String?     // Description
+  shipVia           String?     // ShipVia
+  locationId        String?     // LocationID
+  approved          Boolean?    // Approved status
+  hold              Boolean?    // Hold status
+  orderTotal        Decimal?    // OrderTotal
+  taxTotal          Decimal?    // TaxTotal
+  controlTotal      Decimal?    // ControlTotal
+  orderedQty        Int?        // OrderedQty
+  currencyId        String?     // CurrencyID
+  branch            String?     // Branch
+  salespersonId     String?     // SalespersonID
+  
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+
+  // Relations
+  opportunity       Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  lines             QuoteLine[]
+  emailMessages     EmailMessage[]
+
+  @@index([opportunityId])
+  @@index([number])
+  @@index([syncStatus])
+  @@index([taxZone])
+  @@index([customerIdAcu])
+  @@index([status])
+}
+
+model QuoteLine {
+  id                String    @id @default(uuid())
+  quoteId           String
+  productId         String
+  quantity          Int
+  unitPrice         Decimal
+  discountPct       Float     @default(0)
+  lineTotal         Decimal
+  brand             Brand
+  finish            String?
+  color             String?
+  dimensions        String?
+  customizationsJson Json?
+  taxZone           String?   // Avatax tax zone for this line
+  taxRate           Float?    // Tax rate for this line
+  taxAmount         Decimal?  // Calculated tax amount
+  lineGuidAcu       String?   @unique
+  
+  // Acumatica-specific fields based on real data
+  inventoryId       String?   // InventoryID from Acumatica
+  lineDescription   String?   // LineDescription
+  orderQty          Int?      // OrderQty
+  extendedPrice     Decimal?  // ExtendedPrice
+  taxCategory       String?   // TaxCategory (TAXABLE, NONTAXABLE, etc.)
+  uom               String?   // UOM (Unit of Measure)
+  warehouseId       String?   // WarehouseID
+  branch            String?   // Branch
+  salespersonId     String?   // SalespersonID
+  lineNbr           Int?      // LineNbr
+  lineType          String?   // LineType (Goods for Inventory, etc.)
+  account           String?   // Account
+  unitCost          Decimal?  // UnitCost
+  averageCost       Decimal?  // AverageCost
+  discountAmount    Decimal?  // DiscountAmount
+  discountedUnitPrice Decimal? // DiscountedUnitPrice
+  completed         Boolean?  // Completed status
+  commissionable    Boolean?  // Commissionable
+  freeItem          Boolean?  // FreeItem
+  markForPO         Boolean?  // MarkForPO
+  openQty           Int?      // OpenQty
+  qtyOnShipments    Int?      // QtyOnShipments
+  requestedOn       DateTime? // RequestedOn
+  schedOrderDate    DateTime? // SchedOrderDate
+  shipOn            DateTime? // ShipOn
+  shippingRule      String?   // ShippingRule
+  shipToLocation    String?   // ShipToLocation
+  unbilledAmount    Decimal?  // UnbilledAmount
+  overshipThreshold Float?    // OvershipThreshold
+  undershipThreshold Float?   // UndershipThreshold
+  
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  // Relations
+  quote             Quote     @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  product           Product   @relation(fields: [productId], references: [id])
+
+  @@index([quoteId])
+  @@index([productId])
+  @@index([taxZone])
+  @@index([inventoryId])
+  @@index([taxCategory])
+}
+
+model Order {
+  id                    String      @id @default(uuid())
+  accountId             String
+  opportunityId         String
+  number                String      @unique
+  requestedShipDate     DateTime?
+  billTo                Json?
+  shipTo                Json?
+  syncStatus            SyncStatus  @default(PENDING)
+  lastSyncError         String?
+  payloadAcu            Json?
+  acumaticaSalesOrderId String?
+  createdAt             DateTime    @default(now())
+  updatedAt             DateTime    @updatedAt
+
+  // Relations
+  account               Account     @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  opportunity           Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  lines                 OrderLine[]
+  invoices              Invoice[]
+  emailMessages         EmailMessage[]
+
+  @@index([accountId])
+  @@index([opportunityId])
+  @@index([number])
+  @@index([syncStatus])
+}
+
+model OrderLine {
+  id            String    @id @default(uuid())
+  orderId       String
+  productId     String
+  quantity      Int
+  unitPrice     Decimal
+  lineTotal     Decimal
+  itemIdAcu     String
+  lineGuidAcu   String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Relations
+  order         Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product       Product   @relation(fields: [productId], references: [id])
+
+  @@index([orderId])
+  @@index([productId])
+}
+
+model Invoice {
+  id                String        @id @default(uuid())
+  orderId           String
+  number            String        @unique
+  amount            Decimal
+  balance           Decimal
+  dueDate           DateTime
+  status            InvoiceStatus @default(PENDING)
+  pdfUrl            String?
+  acumaticaInvoiceId String?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  // Relations
+  order             Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@index([number])
+  @@index([status])
+  @@index([dueDate])
+}
+
+model EmailMessage {
+  id            String            @id @default(uuid())
+  relatedType   EmailRelatedType
+  relatedId     String
+  direction     EmailDirection
+  subject       String
+  bodyHtml      String?
+  bodyText      String?
+  messageId     String            @unique
+  references    String?
+  fromEmail     String
+  toEmail       String
+  providerMeta  Json?
+  attachments   Json?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  // Relations - using map to avoid constraint name conflicts
+  lead          Lead?             @relation(fields: [relatedId], references: [id], onDelete: Cascade, map: "EmailMessage_lead_fkey")
+  account       Account?          @relation(fields: [relatedId], references: [id], onDelete: Cascade, map: "EmailMessage_account_fkey")
+  contact       Contact?          @relation(fields: [relatedId], references: [id], onDelete: Cascade, map: "EmailMessage_contact_fkey")
+  opportunity   Opportunity?      @relation(fields: [relatedId], references: [id], onDelete: Cascade, map: "EmailMessage_opportunity_fkey")
+  quote         Quote?            @relation(fields: [relatedId], references: [id], onDelete: Cascade, map: "EmailMessage_quote_fkey")
+  order         Order?            @relation(fields: [relatedId], references: [id], onDelete: Cascade, map: "EmailMessage_order_fkey")
+
+  @@index([relatedType, relatedId])
+  @@index([messageId])
+  @@index([direction])
+  @@index([createdAt])
+}
+
+model ErrorLog {
+  id            String    @id @default(uuid())
+  relatedType   String?
+  relatedId     String?
+  stage         String
+  userFriendly  String
+  raw           String
+  retryable     Boolean   @default(false)
+  payload       Json?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([relatedType, relatedId])
+  @@index([retryable])
+  @@index([createdAt])
+}
+
+model CustomerSync {
+  id                String      @id @default(uuid())
+  accountId         String
+  acumaticaCustomerId String?   // CustomerID in Acumatica
+  acumaticaId       String?     // Internal Acumatica ID
+  syncStatus        SyncStatus  @default(PENDING)
+  lastSyncDate      DateTime?
+  lastSyncError     String?
+  syncPayload       Json?       // Payload sent to Acumatica
+  responsePayload   Json?       // Response from Acumatica
+  retryCount        Int         @default(0)
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+
+  // Relations
+  account           Account     @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId])
+  @@index([acumaticaCustomerId])
+  @@index([syncStatus])
+  @@index([lastSyncDate])
+}
+
+model User {
+  id          String    @id @default(uuid())
+  email       String    @unique
+  role        UserRole
+  brandScope  Brand[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([email])
+  @@index([role])
+}

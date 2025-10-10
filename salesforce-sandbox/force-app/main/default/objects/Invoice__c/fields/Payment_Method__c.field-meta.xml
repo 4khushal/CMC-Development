@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Payment_Method__c</fullName>
+    <label>Payment Method</label>
+    <required>false</required>
+    <trackTrending>false</trackTrending>
+    <type>Picklist</type>
+    <valueSet>
+        <valueSetDefinition>
+            <sorted>false</sorted>
+            <value>
+                <fullName>VISA</fullName>
+                <default>false</default>
+                <label>VISA</label>
+            </value>
+            <value>
+                <fullName>AMEX</fullName>
+                <default>false</default>
+                <label>AMEX</label>
+            </value>
+            <value>
+                <fullName>PAYPALHG</fullName>
+                <default>false</default>
+                <label>PAYPALHG</label>
+            </value>
+            <value>
+                <fullName>KLARNA</fullName>
+                <default>false</default>
+                <label>KLARNA</label>
+            </value>
+            <value>
+                <fullName>CHECK</fullName>
+                <default>false</default>
+                <label>CHECK</label>
+            </value>
+            <value>
+                <fullName>MC</fullName>
+                <default>false</default>
+                <label>MC</label>
+            </value>
+        </valueSetDefinition>
+    </valueSet>
+</CustomField>

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Branch_Name__c</fullName>
+    <label>Branch Name</label>
+    <required>false</required>
+    <trackTrending>false</trackTrending>
+    <type>Picklist</type>
+    <valueSet>
+        <valueSetDefinition>
+            <sorted>false</sorted>
+            <value>
+                <fullName>Planters Unlimited</fullName>
+                <default>false</default>
+                <label>Planters Unlimited</label>
+            </value>
+            <value>
+                <fullName>Stone Yard, Inc.</fullName>
+                <default>false</default>
+                <label>Stone Yard, Inc.</label>
+            </value>
+        </valueSetDefinition>
+    </valueSet>
+</CustomField>

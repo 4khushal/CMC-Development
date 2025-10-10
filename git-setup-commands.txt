@@ -1,0 +1,36 @@
+# Git Setup Commands for Carlsbad CRM Project
+# Run these commands after installing Git
+
+# 1. Configure Git (replace with your details)
+git config --global user.name "Your Name"
+git config --global user.email "your.email@example.com"
+
+# 2. Initialize repository
+git init
+
+# 3. Add all files
+git add .
+
+# 4. Create initial commit
+git commit -m "Initial commit: Optimized CRM application with performance improvements
+
+- Added React Query for efficient data fetching
+- Implemented memoized components for better performance
+- Created optimized dashboard API endpoint
+- Added error boundaries for better error handling
+- Implemented lazy loading for heavy components
+- Removed console logs and unused imports
+- Fixed TypeScript errors in core application files
+- Added performance monitoring for development"
+
+# 5. Create GitHub repository first, then add remote
+# Go to https://github.com/new and create a new repository named "carlsbad-crm"
+# Then run:
+git remote add origin https://github.com/YOUR_USERNAME/carlsbad-crm.git
+
+# 6. Push to GitHub
+git branch -M main
+git push -u origin main
+
+# 7. Verify the push
+git status

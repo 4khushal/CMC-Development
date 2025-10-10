@@ -1,0 +1,127 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { acumaticaClient } from '@/lib/acumatica'
+import { logger } from '@/lib/logger'
+
+export async function POST(req: NextRequest) {
+  try {
+    logger.info('Creating quote using exact Salesforce structure in Acumatica...')
+    
+    // Use the exact same structure as Salesforce
+    const quotePayload = {
+      CustomerID: { value: '1000093' }, // RTMEX INC
+      OrderNbr: { value: `QT${Date.now()}` },
+      OrderTotal: { value: 100.00 },
+      CustomerOrder: { value: `CRM-${Date.now()}` },
+      ExternalRef: { value: 'RTMEX INC' }, // Using account name like Salesforce
+      AccQuoteDate: { value: new Date().toISOString().split('T')[0] },
+      Description: { value: 'Test Quote using Salesforce structure' },
+      OrderType: { value: 'QT' },
+      
+      // Address overrides like Salesforce
+      BillToAddressOverride: { value: true },
+      BillToAddress: {
+        AddressLine1: { value: '123 Test Street' },
+        AddressLine2: { value: '' },
+        City: { value: 'Los Angeles' },
+        Country: { value: 'US' },
+        PostalCode: { value: '90210' },
+        State: { value: 'CA' },
+        Validated: { value: false }
+      },
+      
+      ShipToAddressOverride: { value: true },
+      ShipToAddress: {
+        AddressLine1: { value: '123 Test Street' },
+        AddressLine2: { value: '' },
+        City: { value: 'Los Angeles' },
+        Country: { value: 'US' },
+        PostalCode: { value: '90210' },
+        State: { value: 'CA' },
+        Validated: { value: true }
+      },
+      
+      // Contact overrides like Salesforce
+      BillToContactOverride: { value: true },
+      BillToContact: {
+        BusinessName: { value: 'RTMEX INC' },
+        Attention: { value: 'Test Contact' },
+        Email: { value: 'test@rtmex.com' },
+        Phone1: { value: '555-1234' }
+      },
+      
+      ShipToContactOverride: { value: true },
+      ShipToContact: {
+        BusinessName: { value: 'RTMEX INC' },
+        Attention: { value: 'Test Contact' },
+        Email: { value: 'test@rtmex.com' },
+        Phone1: { value: '555-1234' }
+      },
+      
+      RequestedOn: { value: new Date().toISOString().split('T')[0] },
+      ShipVia: { value: 'GROUND' },
+      Status: { value: 'Draft' },
+      
+      ShippingSettings: {
+        ShipVia: { value: 'GROUND' }
+      },
+      
+      FinancialSettings: {
+        Branch: { value: 'PU' },
+        Terms: { value: 'PREPAY' }
+      },
+      
+      // Line items using Salesforce structure
+      Details: [{
+        id: null, // For insert
+        note: { value: '' },
+        ExpirationDate: { value: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0] },
+        OrderType: { value: 'QT' },
+        Amount: { value: 100.00 },
+        Branch: { value: 'PU' }, // Using opportunity brand
+        Commissionable: { value: true },
+        DiscountedUnitPrice: { value: 100.00 },
+        DiscountPercent: { value: 0 },
+        InventoryID: { value: 'ABRANCH' }, // Using real product code from Acumatica
+        LineDescription: { value: 'Test Product using Salesforce structure' },
+        SalesforceId: { value: 'test-salesforce-id' },
+        OrderQty: { value: 1 },
+        SalespersonID: { value: 'CMC-BM' }, // Default salesperson like Salesforce
+        UnitCost: { value: 50.00 },
+        UnitPrice: { value: 100.00 },
+        CustomerOrderNbr: { value: `CRM-${Date.now()}` },
+        SchedOrderDate: { value: new Date().toISOString().split('T')[0] },
+        ShipToLocation: { value: 'CA' },
+        TaxZone: { value: 'AVALARA' },
+        ManualPrice: { value: true }
+      }]
+    }
+    
+    logger.info('Sending Salesforce structure quote to Acumatica', { payload: quotePayload })
+    
+    const response = await acumaticaClient.makeRequest('/entity/Salesforce/20.200.001/SalesOrder', 'PUT', quotePayload)
+    logger.info('Acumatica response', { response })
+
+    if (response.QuoteNbr || response.OrderNbr) {
+      return NextResponse.json({ 
+        success: true, 
+        message: 'Quote created successfully using Salesforce structure!',
+        quoteNumber: response.QuoteNbr || response.OrderNbr,
+        result: response
+      })
+    } else {
+      return NextResponse.json({ 
+        success: false, 
+        message: 'Failed to create quote using Salesforce structure',
+        error: response.error,
+        result: response
+      }, { status: 500 })
+    }
+  } catch (error) {
+    logger.error('Failed to create quote using Salesforce structure in Acumatica', { error: error instanceof Error ? error.message : 'Unknown error' })
+    return NextResponse.json({ 
+      success: false, 
+      message: 'An unexpected error occurred',
+      error: error instanceof Error ? error.message : 'Unknown error' 
+    }, { status: 500 })
+  }
+}

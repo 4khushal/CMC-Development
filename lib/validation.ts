@@ -31,6 +31,7 @@ export const CreateLeadSchema = z.object({
   contactRole: ContactRoleSchema.optional(),
   marketSegment: MarketSegmentSchema.optional(),
   qualificationNotes: z.string().optional(),
+  ownerCode: z.string().optional(),
 }).refine(data => data.email || data.phone, {
   message: "Either email or phone is required",
   path: ["email"]
@@ -54,6 +55,7 @@ export const UpdateLeadSchema = z.object({
   status: LeadStatusSchema.optional(),
   qualificationNotes: z.string().optional(),
   duplicateConfidence: z.number().min(0).max(1).optional(),
+  ownerCode: z.string().optional(),
 })
 
 export const ConvertLeadSchema = z.object({
@@ -82,7 +84,7 @@ export const CreateAccountSchema = z.object({
   billingAddress: z.any().optional(),
   shippingAddress: z.any().optional(),
   customerIdAcu: z.string().optional(),
-  primaryBrand: BrandSchema,
+  branch: BrandSchema,
 })
 
 export const UpdateAccountSchema = z.object({
@@ -93,7 +95,7 @@ export const UpdateAccountSchema = z.object({
   shippingAddress: z.any().optional(),
   customerIdAcu: z.string().optional(),
   acumaticaStatus: z.enum(['PENDING', 'SYNCED', 'ERROR']).optional(),
-  primaryBrand: BrandSchema.optional(),
+  branch: BrandSchema.optional(),
 })
 
 // Contact schemas
@@ -270,6 +272,49 @@ export const UpdateUserSchema = z.object({
   email: z.string().email().optional(),
   role: UserRoleSchema.optional(),
   brandScope: z.array(BrandSchema).optional(),
+})
+
+// Authentication schemas
+export const LoginSchema = z.object({
+  email: z.string().email('Please enter a valid email address'),
+  password: z.string().min(6, 'Password must be at least 6 characters'),
+})
+
+export const RegisterSchema = z.object({
+  email: z.string().email('Please enter a valid email address'),
+  password: z.string().min(8, 'Password must be at least 8 characters')
+    .regex(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/, 'Password must contain at least one uppercase letter, one lowercase letter, and one number'),
+  confirmPassword: z.string(),
+  name: z.string().min(1, 'Name is required'),
+  role: UserRoleSchema.optional().default('SALES'),
+  brandScope: z.array(BrandSchema).default(['APU']),
+}).refine((data) => data.password === data.confirmPassword, {
+  message: "Passwords don't match",
+  path: ["confirmPassword"],
+})
+
+export const ChangePasswordSchema = z.object({
+  currentPassword: z.string().min(1, 'Current password is required'),
+  newPassword: z.string().min(8, 'Password must be at least 8 characters')
+    .regex(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/, 'Password must contain at least one uppercase letter, one lowercase letter, and one number'),
+  confirmNewPassword: z.string(),
+}).refine((data) => data.newPassword === data.confirmNewPassword, {
+  message: "Passwords don't match",
+  path: ["confirmNewPassword"],
+})
+
+export const ForgotPasswordSchema = z.object({
+  email: z.string().email('Please enter a valid email address'),
+})
+
+export const ResetPasswordSchema = z.object({
+  token: z.string().min(1, 'Reset token is required'),
+  password: z.string().min(8, 'Password must be at least 8 characters')
+    .regex(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/, 'Password must contain at least one uppercase letter, one lowercase letter, and one number'),
+  confirmPassword: z.string(),
+}).refine((data) => data.password === data.confirmPassword, {
+  message: "Passwords don't match",
+  path: ["confirmPassword"],
 })
 
 // Query schemas

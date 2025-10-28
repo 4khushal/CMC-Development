@@ -52,15 +52,48 @@ interface Quote {
 async function getQuote(id: string): Promise<Quote | null> {
   try {
     const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:3000'
-    const response = await fetch(`${baseUrl}/api/quotes/${id}`, {
+    const response = await fetch(`${baseUrl}/api/quotes-supabase/${id}`, {
       cache: 'no-store'
     })
     if (response.ok) {
       const data = await response.json()
       return data.quote
+    } else {
+      console.error('Failed to fetch quote by ID:', response.status)
+      // Try to get quote from the list API as fallback
+      try {
+        const listResponse = await fetch(`${baseUrl}/api/quotes-supabase`, {
+          cache: 'no-store'
+        })
+        if (listResponse.ok) {
+          const listData = await listResponse.json()
+          const foundQuote = listData.quotes?.find((q: any) => q.id === id)
+          if (foundQuote) {
+            return foundQuote
+          }
+        }
+      } catch (fallbackError) {
+        console.error('Fallback fetch also failed:', fallbackError)
+      }
     }
   } catch (error) {
     console.error('Error fetching quote:', error)
+    // Try to get quote from the list API as fallback
+    try {
+      const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:3000'
+      const listResponse = await fetch(`${baseUrl}/api/quotes-supabase`, {
+        cache: 'no-store'
+      })
+      if (listResponse.ok) {
+        const listData = await listResponse.json()
+        const foundQuote = listData.quotes?.find((q: any) => q.id === id)
+        if (foundQuote) {
+          return foundQuote
+        }
+      }
+    } catch (fallbackError) {
+      console.error('Fallback fetch also failed:', fallbackError)
+    }
   }
   return null
 }

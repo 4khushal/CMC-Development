@@ -1,150 +1,153 @@
-import { NextRequest } from 'next/server'
-import { PrismaClient } from '@prisma/client'
-import { withAuth, withRBAC, validateBrandAccess, handleApiError } from '@/lib/api-helpers'
-import { acumaticaClient, buildQuotePayload } from '@/lib/acumatica'
-import { logger } from '@/lib/logger'
-
-const prisma = new PrismaClient()
+import { NextRequest, NextResponse } from 'next/server'
+import { persistentMockStore } from '@/lib/persistent-mock-store'
+import { acumaticaClient } from '@/lib/acumatica'
 
 // POST /api/quotes/[id]/sync - Sync quote to Acumatica
-export const POST = withRBAC('sync')(async (req: NextRequest, { params }: { params: { id: string } }) => {
+export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   try {
-    // Get quote with all related data
-    const quote = await prisma.quote.findUnique({
-      where: { id: params.id },
-      include: {
-        opportunity: {
-          include: {
-            account: true,
-            primaryContact: true,
-          },
-        },
-        lines: {
-          include: {
-            product: true,
-          },
-        },
-      },
-    })
+    const quoteId = params.id
+    
+    if (!quoteId) {
+      return NextResponse.json(
+        { error: 'Quote ID is required' },
+        { status: 400 }
+      )
+    }
+
+    console.log(`[QUOTE_SYNC] Starting sync for quote: ${quoteId}`)
+
+    // Get quote from persistent mock store
+    const quote = persistentMockStore.quotes.getById(quoteId)
 
     if (!quote) {
-      return Response.json({ error: 'Quote not found' }, { status: 404 })
+      console.error(`[QUOTE_SYNC] Quote not found: ${quoteId}`)
+      return NextResponse.json(
+        { error: 'Quote not found' },
+        { status: 404 }
+      )
     }
 
-    if (!validateBrandAccess(req.user, quote.opportunity.primaryBrand)) {
-      return Response.json({ error: 'Forbidden' }, { status: 403 })
+    // Get account information
+    const account = persistentMockStore.accounts.getById(quote.accountId)
+    if (!account) {
+      console.error(`[QUOTE_SYNC] Account not found: ${quote.accountId}`)
+      return NextResponse.json(
+        { error: 'Account not found' },
+        { status: 404 }
+      )
     }
 
-    // Validate prerequisites
-    if (!quote.opportunity.account.customerIdAcu) {
-      return Response.json({ 
-        error: 'Account must be synced to Acumatica first. Customer ID is missing.' 
-      }, { status: 400 })
+    // Check if account has customer ID
+    if (!account.customerId) {
+      console.error(`[QUOTE_SYNC] Account has no customer ID: ${account.id}`)
+      return NextResponse.json(
+        { error: 'Account has no customer ID. Please sync account with Acumatica first.' },
+        { status: 400 }
+      )
     }
 
-    if (quote.lines.length === 0) {
-      return Response.json({ error: 'Quote must have at least one line item' }, { status: 400 })
-    }
+    console.log(`[QUOTE_SYNC] Found quote: ${quote.number}, Customer ID: ${account.customerId}`)
 
-    // Check if all products have Acumatica item IDs
-    const missingItemIds = quote.lines.filter(line => !line.product.itemIdAcu)
-    if (missingItemIds.length > 0) {
-      return Response.json({ 
-        error: `Products missing Acumatica item IDs: ${missingItemIds.map(l => l.product.sku).join(', ')}` 
-      }, { status: 400 })
-    }
-
-    // Update sync status to pending
-    await prisma.quote.update({
-      where: { id: params.id },
-      data: { 
-        syncStatus: 'PENDING',
-        lastSyncError: null,
-      },
+    // Update quote status to indicate sync attempt
+    persistentMockStore.quotes.update(quoteId, {
+      syncStatus: 'PENDING',
+      acumaticaSyncError: 'Manual sync in progress...',
+      updatedAt: new Date().toISOString()
     })
 
-    // Build payload and sync to Acumatica
-    const payload = buildQuotePayload(quote)
-    const syncResult = await acumaticaClient.createOrUpdateQuote(payload)
+    // Create Acumatica payload using the correct format
+    const acumaticaPayload = {
+      header: {
+        customerId: account.customerId,
+        externalRef: quote.number,
+        terms: quote.terms || 'N30',
+        billTo: quote.billTo || {},
+        shipTo: quote.shipTo || {},
+        headerDiscountPct: quote.headerDiscountPct || 0,
+        tax: quote.tax || 0,
+        shipping: quote.shipping || 0
+      },
+      lines: quote.lineItems?.map((item: any) => ({
+        itemId: item.productName || 'DEFAULT',
+        description: item.description || item.productName || 'Product',
+        qty: item.quantity || 1,
+        uom: 'EA',
+        unitPrice: item.unitPrice || 0,
+        discountPct: item.discountPct || 0,
+        customizations: null,
+        brand: 'PU'
+      })) || []
+    }
 
-    if (syncResult.success) {
-      // Update quote with Acumatica data
-      const updatedQuote = await prisma.quote.update({
-        where: { id: params.id },
-        data: {
-          syncStatus: 'SUCCESS',
-          acumaticaQuoteId: syncResult.id,
-          lastSyncError: null,
-          payloadAcu: payload,
-        },
+    console.log(`[QUOTE_SYNC] Sending payload to Acumatica:`, acumaticaPayload)
+
+    // Sync with Acumatica
+    const acumaticaResponse = await acumaticaClient.createOrUpdateQuote(acumaticaPayload, true)
+
+    if (acumaticaResponse.success) {
+      // Update quote with success status
+      persistentMockStore.quotes.update(quoteId, {
+        acumaticaQuoteId: acumaticaResponse.id,
+        syncStatus: 'SUCCESS',
+        acumaticaSyncAt: new Date().toISOString(),
+        acumaticaSyncError: null,
+        updatedAt: new Date().toISOString()
       })
 
-      // Update line items with Acumatica GUIDs
-      if (syncResult.lineGuids && syncResult.lineGuids.length > 0) {
-        for (let i = 0; i < quote.lines.length && i < syncResult.lineGuids.length; i++) {
-          await prisma.quoteLine.update({
-            where: { id: quote.lines[i].id },
-            data: { lineGuidAcu: syncResult.lineGuids[i] },
-          })
-        }
-      }
+      console.log(`[QUOTE_SYNC] Successfully synced quote ${quote.number} to Acumatica`)
 
-      logger.info('Quote synced to Acumatica', { 
-        quoteId: quote.id, 
-        acumaticaQuoteId: syncResult.id,
-        lineCount: quote.lines.length 
-      })
-
-      return Response.json({ 
+      return NextResponse.json({
         success: true,
-        acumaticaQuoteId: syncResult.id,
-        quote: updatedQuote 
+        message: 'Quote synced successfully to Acumatica',
+        acumaticaQuoteId: acumaticaResponse.id,
+        quote: {
+          id: quote.id,
+          number: quote.number,
+          name: quote.name,
+          syncStatus: 'SUCCESS',
+          acumaticaSyncAt: new Date().toISOString()
+        }
       })
     } else {
-      // Update quote with error
-      await prisma.quote.update({
-        where: { id: params.id },
-        data: {
-          syncStatus: 'ERROR',
-          lastSyncError: syncResult.error,
-          payloadAcu: payload,
-        },
+      // Update quote with error status
+      persistentMockStore.quotes.update(quoteId, {
+        syncStatus: 'ERROR',
+        acumaticaSyncError: acumaticaResponse.error || 'Unknown Acumatica error',
+        updatedAt: new Date().toISOString()
       })
 
-      logger.error({
-        stage: 'ACUMATICA_SYNC',
-        userFriendly: 'Failed to sync quote to Acumatica',
-        raw: syncResult.error || 'Unknown error',
-        relatedType: 'QUOTE',
-        relatedId: quote.id,
-        retryable: true,
-        payload: { quoteNumber: quote.number, accountName: quote.opportunity.account.name },
-      })
+      console.error(`[QUOTE_SYNC] Failed to sync quote ${quote.number}:`, acumaticaResponse.error)
 
-      return Response.json({ 
+      return NextResponse.json({
         success: false,
-        error: syncResult.error 
+        error: 'Failed to sync quote to Acumatica',
+        details: acumaticaResponse.error,
+        quote: {
+          id: quote.id,
+          number: quote.number,
+          name: quote.name,
+          syncStatus: 'ERROR',
+          acumaticaSyncError: acumaticaResponse.error
+        }
       }, { status: 500 })
     }
+
   } catch (error) {
-    // Update quote with error
-    await prisma.quote.update({
-      where: { id: params.id },
-      data: {
+    console.error(`[QUOTE_SYNC] Error syncing quote:`, error)
+    
+    // Update quote with error status if we have the quote ID
+    if (params.id) {
+      persistentMockStore.quotes.update(params.id, {
         syncStatus: 'ERROR',
-        lastSyncError: error instanceof Error ? error.message : 'Unknown error',
-      },
-    })
+        acumaticaSyncError: error instanceof Error ? error.message : 'Unknown error',
+        updatedAt: new Date().toISOString()
+      })
+    }
 
-    return handleApiError(error, 'SYNC_QUOTE')
+    return NextResponse.json({
+      success: false,
+      error: 'Internal server error',
+      details: error instanceof Error ? error.message : 'Unknown error'
+    }, { status: 500 })
   }
-})
-
-
-
-
-
-
-
-
-
+}

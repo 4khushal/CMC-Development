@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Plus, MoreHorizontal, TrendingUp, Search, Edit, Trash2, RefreshCw } from 'lucide-react'
 import Link from 'next/link'
+import { useAlertModals } from '@/lib/alert-utils'
 
 interface Opportunity {
   id: string
@@ -39,11 +40,12 @@ export default function OpportunitiesPage() {
   const [loading, setLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState('')
   const [filterStage, setFilterStage] = useState('all')
+  const { showErrorAlert, showSuccessAlert } = useAlertModals()
   const [deletingId, setDeletingId] = useState<string | null>(null)
 
   useEffect(() => {
     fetchOpportunities()
-  }, [searchQuery, filterStage])
+  }, [searchQuery, filterStage]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const fetchOpportunities = async () => {
     setLoading(true)
@@ -81,11 +83,11 @@ export default function OpportunitiesPage() {
         setOpportunities(opportunities.filter(opp => opp.id !== id))
       } else {
         const errorData = await response.json()
-        alert(`Failed to delete opportunity: ${errorData.error || 'Unknown error'}`)
+        showErrorAlert(`Failed to delete opportunity: ${errorData.error || 'Unknown error'}`)
       }
     } catch (error) {
       console.error('Error deleting opportunity:', error)
-      alert('An error occurred while deleting the opportunity.')
+      showErrorAlert('An error occurred while deleting the opportunity.')
     } finally {
       setDeletingId(null)
     }
@@ -246,7 +248,18 @@ export default function OpportunitiesPage() {
                   </thead>
                   <tbody>
                     {opportunities.map((opportunity) => (
-                      <tr key={opportunity.id} className="border-b hover:bg-gray-50">
+                      <tr 
+                        key={opportunity.id} 
+                        className="border-b hover:bg-gray-50 cursor-pointer"
+                        onClick={() => {
+                          console.log('🖱️ [OPPORTUNITY ROW CLICK]', {
+                            opportunityId: opportunity.id,
+                            opportunityName: opportunity.name,
+                            timestamp: new Date().toISOString()
+                          })
+                          window.location.href = `/opportunities/${opportunity.id}`
+                        }}
+                      >
                         <td className="py-3 px-4">
                           <div>
                             <div className="font-medium text-gray-900">{opportunity.name}</div>
@@ -282,11 +295,21 @@ export default function OpportunitiesPage() {
                           </div>
                         </td>
                         <td className="py-3 px-4">
-                          <div className="flex space-x-2">
+                          <div 
+                            className="flex space-x-2"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              console.log('🖱️ [OPPORTUNITY ACTIONS CLICK]', {
+                                opportunityId: opportunity.id,
+                                timestamp: new Date().toISOString()
+                              })
+                            }}
+                          >
                             <Button 
                               variant="outline" 
                               size="sm" 
-                              onClick={() => {
+                              onClick={(e) => {
+                                e.stopPropagation()
                                 console.log('View button clicked for opportunity:', opportunity.id)
                                 window.location.href = `/opportunities/${opportunity.id}`
                               }}
@@ -301,7 +324,10 @@ export default function OpportunitiesPage() {
                             <Button 
                               variant="outline" 
                               size="sm" 
-                              onClick={() => handleDelete(opportunity.id)}
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                handleDelete(opportunity.id)
+                              }}
                               disabled={deletingId === opportunity.id}
                             >
                               <Trash2 className="h-4 w-4" />

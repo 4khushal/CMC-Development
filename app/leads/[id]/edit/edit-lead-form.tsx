@@ -8,6 +8,25 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { useAlertModals } from '@/lib/alert-utils'
+
+const salespersonIds = [
+  { value: 'CMC-AM', label: 'CMC-AM' },
+  { value: 'CMC-BM', label: 'CMC-BM' },
+  { value: 'CMC-MF', label: 'CMC-MF' },
+  { value: 'CMC-TG', label: 'CMC-TG' },
+  { value: 'CMC-NA', label: 'CMC-NA' },
+  { value: 'WEB-SR', label: 'WEB-SR' },
+  { value: 'WEB-CM', label: 'WEB-CM' },
+  { value: 'WEB-TS', label: 'WEB-TS' },
+  { value: 'WEB-OM', label: 'WEB-OM' },
+  { value: 'WEB-KA', label: 'WEB-KA' },
+  { value: 'WEB-GT', label: 'WEB-GT' },
+  { value: 'CMC-SM', label: 'CMC-SM' },
+  { value: 'CMC-CV', label: 'CMC-CV' },
+  { value: 'CMC-LD', label: 'CMC-LD' },
+  { value: 'CMC-SAV', label: 'CMC-SAV' },
+]
 
 interface Lead {
   id: string
@@ -25,6 +44,7 @@ interface Lead {
   productInterest: string
   qualificationNotes: string
   duplicateConfidence: number
+  ownerCode?: string
   createdAt: string
   updatedAt: string
 }
@@ -36,6 +56,7 @@ interface EditLeadFormProps {
 export default function EditLeadForm({ lead }: EditLeadFormProps) {
   const router = useRouter()
   const [saving, setSaving] = useState(false)
+  const { showErrorAlert, showSuccessAlert } = useAlertModals()
 
   // Form state
   const [formData, setFormData] = useState({
@@ -50,7 +71,8 @@ export default function EditLeadForm({ lead }: EditLeadFormProps) {
     marketSegment: lead.marketSegment,
     contactRole: lead.contactRole,
     productInterest: lead.productInterest,
-    qualificationNotes: lead.qualificationNotes
+    qualificationNotes: lead.qualificationNotes,
+    ownerCode: lead.ownerCode || ''
   })
 
   const handleInputChange = (field: string, value: string) => {
@@ -72,18 +94,30 @@ export default function EditLeadForm({ lead }: EditLeadFormProps) {
         updatedAt: new Date().toISOString()
       }
 
-      // For now, we'll just update the local state since we don't have a PATCH endpoint for leads
-      // In a real app, you would make a PATCH request to update the lead
-      console.log('Updated lead:', updatedLead)
+      console.log('Updating lead:', updatedLead)
       
-      // Simulate API call
-      await new Promise(resolve => setTimeout(resolve, 1000))
+      // Make PATCH request to update the lead
+      const response = await fetch(`/api/leads/${lead.id}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(updatedLead),
+      })
+
+      if (!response.ok) {
+        const errorData = await response.json()
+        throw new Error(errorData.error || 'Failed to update lead')
+      }
+
+      const result = await response.json()
+      console.log('Lead updated successfully:', result)
       
       // Redirect back to lead detail
       router.push(`/leads/${lead.id}`)
     } catch (error) {
       console.error('Error updating lead:', error)
-      alert('Error updating lead. Please try again.')
+      showErrorAlert(`Error updating lead: ${error instanceof Error ? error.message : 'Unknown error'}`)
     } finally {
       setSaving(false)
     }
@@ -228,6 +262,21 @@ export default function EditLeadForm({ lead }: EditLeadFormProps) {
                   <SelectItem value="PROPERTY_MANAGER">Property Manager</SelectItem>
                   <SelectItem value="DECISION_MAKER">Decision Maker</SelectItem>
                   <SelectItem value="INFLUENCER">Influencer</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label htmlFor="ownerCode">Salesperson ID</Label>
+              <Select value={formData.ownerCode} onValueChange={(value) => handleInputChange('ownerCode', value)}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Select salesperson" />
+                </SelectTrigger>
+                <SelectContent>
+                  {salespersonIds.map((salesperson) => (
+                    <SelectItem key={salesperson.value} value={salesperson.value}>
+                      {salesperson.label}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>

@@ -8,13 +8,14 @@ import { Button } from '@/components/ui/button'
 import { ArrowLeft, Building2, Users, Target, ShoppingCart, ExternalLink, RefreshCw } from 'lucide-react'
 import Link from 'next/link'
 import { CustomerSyncStatus } from '@/components/customer-sync-status'
+import { useAlertModals } from '@/lib/alert-utils'
 
 interface Account {
   id: string
   name: string
   type: string
   website?: string
-  primaryBrand: string
+  branch: string
   customerId?: string
   acumaticaStatus?: string
   acumaticaId?: string
@@ -22,10 +23,10 @@ interface Account {
   shippingAddress?: any
   createdAt: string
   updatedAt: string
-  contacts: any[]
-  opportunities: any[]
-  orders: any[]
-  _count: {
+  contacts?: any[]
+  opportunities?: any[]
+  orders?: any[]
+  _count?: {
     contacts: number
     opportunities: number
     orders: number
@@ -51,10 +52,12 @@ const brandColors = {
 export default function AccountDetailPage() {
   const params = useParams()
   const accountId = params.id as string
+  const { showErrorAlert, showSuccessAlert } = useAlertModals()
   
   const [account, setAccount] = useState<Account | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [resyncing, setResyncing] = useState(false)
 
   useEffect(() => {
     if (accountId) {
@@ -75,18 +78,61 @@ export default function AccountDetailPage() {
 
   const fetchAccount = async () => {
     try {
+      console.log('Fetching account:', accountId)
       const response = await fetch(`/api/accounts-supabase/${accountId}`)
+      
+      console.log('Account response status:', response.status)
+      
       if (response.ok) {
         const data = await response.json()
+        console.log('Account data received:', data)
         setAccount(data.account)
+        setError(null)
       } else {
-        setError('Account not found')
+        const errorData = await response.json()
+        console.error('Account fetch error:', response.status, errorData)
+        setError(errorData.error || 'Account not found')
       }
     } catch (error) {
       console.error('Error fetching account:', error)
       setError('Failed to load account')
     } finally {
       setLoading(false)
+    }
+  }
+
+  const handleResync = async () => {
+    setResyncing(true)
+    try {
+      const response = await fetch(`/api/accounts/${accountId}/resync`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        }
+      })
+
+      const result = await response.json()
+
+      if (response.ok && result.success) {
+        // Update the account state with the new sync information
+        setAccount(prev => prev ? {
+          ...prev,
+          acumaticaStatus: 'SYNCED',
+          acumaticaId: result.acumatica.acumaticaId,
+          customerId: result.acumatica.customerId,
+          acumaticaSyncAt: result.account.acumaticaSyncAt,
+          acumaticaSyncError: null
+        } : null)
+        
+        showSuccessAlert('Account resynced successfully with Acumatica!')
+      } else {
+        showErrorAlert(`Resync failed: ${result.error || 'Unknown error'}`)
+      }
+    } catch (error) {
+      console.error('Error during resync:', error)
+      showErrorAlert('Failed to resync account. Please try again.')
+    } finally {
+      setResyncing(false)
     }
   }
 
@@ -140,12 +186,22 @@ export default function AccountDetailPage() {
               <Badge className={typeColors[account.type as keyof typeof typeColors]}>
                 {account.type}
               </Badge>
-              <Badge className={brandColors[account.primaryBrand as keyof typeof brandColors]}>
-                {account.primaryBrand}
+              <Badge className={brandColors[account.branch as keyof typeof brandColors]}>
+                {account.branch}
               </Badge>
               <Button variant="outline" size="sm" onClick={fetchAccount}>
                 <RefreshCw className="h-4 w-4 mr-2" />
                 Refresh
+              </Button>
+              <Button 
+                variant="outline" 
+                size="sm" 
+                onClick={handleResync}
+                disabled={resyncing}
+                className="bg-blue-50 hover:bg-blue-100 border-blue-200"
+              >
+                <RefreshCw className={`h-4 w-4 mr-2 ${resyncing ? 'animate-spin' : ''}`} />
+                {resyncing ? 'Resyncing...' : 'Resync to Acumatica'}
               </Button>
               <Button variant="outline" size="sm" asChild>
                 <Link href={`/accounts/${account.id}/edit`}>
@@ -178,8 +234,8 @@ export default function AccountDetailPage() {
                     <p className="text-gray-900">{account.type}</p>
                   </div>
                   <div>
-                    <label className="text-sm font-medium text-gray-700">Primary Brand</label>
-                    <p className="text-gray-900">{account.primaryBrand || 'Not specified'}</p>
+                    <label className="text-sm font-medium text-gray-700">Branch</label>
+                    <p className="text-gray-900">{account.branch || 'Not specified'}</p>
                   </div>
                   <div>
                     <label className="text-sm font-medium text-gray-700">Website</label>
@@ -234,21 +290,50 @@ export default function AccountDetailPage() {
                   </div>
                 </div>
 
-                {account.billingAddress && (
+                {/* Address Information */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  {/* Billing Address */}
                   <div>
                     <label className="text-sm font-medium text-gray-700">Billing Address</label>
-                    <div className="text-gray-900">
-                      {account.billingAddress.address1 && <p>{account.billingAddress.address1}</p>}
-                      {account.billingAddress.address2 && <p>{account.billingAddress.address2}</p>}
-                      <p>
-                        {account.billingAddress.city && account.billingAddress.city}
-                        {account.billingAddress.state && `, ${account.billingAddress.state}`}
-                        {account.billingAddress.postalCode && ` ${account.billingAddress.postalCode}`}
-                      </p>
-                      {account.billingAddress.country && <p>{account.billingAddress.country}</p>}
+                    <div className="text-gray-900 mt-1">
+                      {account.billingAddress ? (
+                        <div>
+                          {account.billingAddress.street && <p>{account.billingAddress.street}</p>}
+                          {account.billingAddress.address2 && <p>{account.billingAddress.address2}</p>}
+                          <p>
+                            {account.billingAddress.city && account.billingAddress.city}
+                            {account.billingAddress.state && `, ${account.billingAddress.state}`}
+                            {account.billingAddress.zipCode && ` ${account.billingAddress.zipCode}`}
+                          </p>
+                          {account.billingAddress.country && <p>{account.billingAddress.country}</p>}
+                        </div>
+                      ) : (
+                        <p className="text-gray-500 italic">No billing address provided</p>
+                      )}
                     </div>
                   </div>
-                )}
+
+                  {/* Shipping Address */}
+                  <div>
+                    <label className="text-sm font-medium text-gray-700">Shipping Address</label>
+                    <div className="text-gray-900 mt-1">
+                      {account.shippingAddress ? (
+                        <div>
+                          {account.shippingAddress.street && <p>{account.shippingAddress.street}</p>}
+                          {account.shippingAddress.address2 && <p>{account.shippingAddress.address2}</p>}
+                          <p>
+                            {account.shippingAddress.city && account.shippingAddress.city}
+                            {account.shippingAddress.state && `, ${account.shippingAddress.state}`}
+                            {account.shippingAddress.zipCode && ` ${account.shippingAddress.zipCode}`}
+                          </p>
+                          {account.shippingAddress.country && <p>{account.shippingAddress.country}</p>}
+                        </div>
+                      ) : (
+                        <p className="text-gray-500 italic">No shipping address provided</p>
+                      )}
+                    </div>
+                  </div>
+                </div>
 
               </CardContent>
             </Card>
@@ -263,21 +348,21 @@ export default function AccountDetailPage() {
                   <div>
                     <div className="flex items-center justify-center mb-1">
                       <Users className="h-4 w-4 text-gray-400 mr-1" />
-                      <span className="text-2xl font-bold">{account._count.contacts}</span>
+                      <span className="text-2xl font-bold">{account._count?.contacts || 0}</span>
                     </div>
                     <p className="text-xs text-gray-500">Contacts</p>
                   </div>
                   <div>
                     <div className="flex items-center justify-center mb-1">
                       <Target className="h-4 w-4 text-gray-400 mr-1" />
-                      <span className="text-2xl font-bold">{account._count.opportunities}</span>
+                      <span className="text-2xl font-bold">{account._count?.opportunities || 0}</span>
                     </div>
                     <p className="text-xs text-gray-500">Opportunities</p>
                   </div>
                   <div>
                     <div className="flex items-center justify-center mb-1">
                       <ShoppingCart className="h-4 w-4 text-gray-400 mr-1" />
-                      <span className="text-2xl font-bold">{account._count.orders}</span>
+                      <span className="text-2xl font-bold">{account._count?.orders || 0}</span>
                     </div>
                     <p className="text-xs text-gray-500">Orders</p>
                   </div>

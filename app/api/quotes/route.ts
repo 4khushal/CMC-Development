@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server'
+import { generateQuoteNumber } from '@/lib/quote-number-generator'
 
 // Global in-memory storage for quotes
 declare global {
@@ -160,13 +161,13 @@ export async function POST(req: NextRequest) {
     console.log('Creating quote with data:', body)
     
     // Generate quote number
-    const quoteNumber = `Q-2024-${String(mockQuotes.length + 1).padStart(3, '0')}`
+    const quoteNumber = await generateQuoteNumber()
     
     // Create new quote
     const newQuote = {
       id: `quote-${Date.now()}`,
       number: quoteNumber,
-      name: body.quoteName || '',
+      name: body.quoteName || 'Unnamed Quote',
       status: 'DRAFT',
       amount: body.amount || 0,
       expirationDate: body.expirationDate || null,

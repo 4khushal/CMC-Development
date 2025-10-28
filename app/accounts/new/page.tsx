@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import { USStatesSelect } from '@/components/ui/us-states-select'
 import { ArrowLeft, Save, Loader2 } from 'lucide-react'
 import Link from 'next/link'
 
@@ -16,18 +17,30 @@ export default function NewAccountPage() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState(false)
+  const { showErrorAlert, showSuccessAlert } = useAlertModals()
   const [formData, setFormData] = useState({
     name: '',
     type: 'CUSTOMER',
     website: '',
-    primaryBrand: '',
+    branch: '',
     email: '',
     phone: '',
-    address: '',
-    city: '',
-    state: '',
-    zipCode: '',
-    country: 'US',
+    // Billing Address
+    billingAddress: {
+      street: '',
+      city: '',
+      state: '',
+      zipCode: '',
+      country: 'US'
+    },
+    // Shipping Address
+    shippingAddress: {
+      street: '',
+      city: '',
+      state: '',
+      zipCode: '',
+      country: 'US'
+    },
     industry: '',
     annualRevenue: '',
     employeeCount: '',
@@ -60,11 +73,11 @@ export default function NewAccountPage() {
         
         // Show success message with Acumatica sync status
         if (result.acumatica?.success) {
-          alert(`Account created successfully!\n\nCustomer ID: ${result.acumatica.customerId}\nAcumatica Status: Synced`)
+          showSuccessAlert(`Account created successfully!\n\nCustomer ID: ${result.acumatica.customerId}\nAcumatica Status: Synced`)
         } else if (result.acumatica?.error) {
-          alert(`Account created locally but failed to sync with Acumatica.\n\nError: ${result.acumatica.error}`)
+          showErrorAlert(`Account created locally but failed to sync with Acumatica.\n\nError: ${result.acumatica.error}`)
         } else {
-          alert('Account created successfully!')
+          showSuccessAlert('Account created successfully!')
         }
         
         // Redirect to the new account
@@ -83,6 +96,16 @@ export default function NewAccountPage() {
 
   const handleChange = (field: string, value: string) => {
     setFormData(prev => ({ ...prev, [field]: value }))
+  }
+
+  const handleAddressChange = (addressType: 'billingAddress' | 'shippingAddress', field: string, value: string) => {
+    setFormData(prev => ({
+      ...prev,
+      [addressType]: {
+        ...prev[addressType],
+        [field]: value
+      }
+    }))
   }
 
   if (success) {
@@ -163,10 +186,10 @@ export default function NewAccountPage() {
                   </div>
 
                   <div>
-                    <Label htmlFor="primaryBrand">Primary Brand</Label>
-                    <Select value={formData.primaryBrand} onValueChange={(value) => handleChange('primaryBrand', value)}>
+                    <Label htmlFor="branch">Branch</Label>
+                    <Select value={formData.branch} onValueChange={(value) => handleChange('branch', value)}>
                       <SelectTrigger>
-                        <SelectValue placeholder="Select a brand" />
+                        <SelectValue placeholder="Select a branch" />
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="APU">APU</SelectItem>
@@ -217,62 +240,132 @@ export default function NewAccountPage() {
               </CardContent>
             </Card>
 
-            {/* Address Information */}
+            {/* Billing Address */}
             <Card>
               <CardHeader>
-                <CardTitle>Address Information</CardTitle>
+                <CardTitle>Billing Address</CardTitle>
                 <CardDescription>
-                  Billing and shipping address details
+                  Primary billing address for invoices and statements
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
                 <div>
-                  <Label htmlFor="address">Street Address</Label>
+                  <Label htmlFor="billingStreet">Street Address</Label>
                   <Input
-                    id="address"
-                    value={formData.address}
-                    onChange={(e) => handleChange('address', e.target.value)}
+                    id="billingStreet"
+                    value={formData.billingAddress.street}
+                    onChange={(e) => handleAddressChange('billingAddress', 'street', e.target.value)}
                     placeholder="123 Main Street"
                   />
                 </div>
 
-
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <Label htmlFor="city">City</Label>
+                    <Label htmlFor="billingCity">City</Label>
                     <Input
-                      id="city"
-                      value={formData.city}
-                      onChange={(e) => handleChange('city', e.target.value)}
+                      id="billingCity"
+                      value={formData.billingAddress.city}
+                      onChange={(e) => handleAddressChange('billingAddress', 'city', e.target.value)}
                       placeholder="New York"
                     />
                   </div>
 
                   <div>
-                    <Label htmlFor="state">State</Label>
-                    <Input
-                      id="state"
-                      value={formData.state}
-                      onChange={(e) => handleChange('state', e.target.value)}
-                      placeholder="NY"
+                    <Label htmlFor="billingState">State</Label>
+                    <USStatesSelect
+                      value={formData.billingAddress.state}
+                      onValueChange={(value) => handleAddressChange('billingAddress', 'state', value)}
+                      placeholder="Select state"
                     />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <Label htmlFor="zipCode">ZIP Code</Label>
+                    <Label htmlFor="billingZipCode">ZIP Code</Label>
                     <Input
-                      id="zipCode"
-                      value={formData.zipCode}
-                      onChange={(e) => handleChange('zipCode', e.target.value)}
+                      id="billingZipCode"
+                      value={formData.billingAddress.zipCode}
+                      onChange={(e) => handleAddressChange('billingAddress', 'zipCode', e.target.value)}
                       placeholder="10001"
                     />
                   </div>
 
                   <div>
-                    <Label htmlFor="country">Country</Label>
-                    <Select value={formData.country} onValueChange={(value) => handleChange('country', value)}>
+                    <Label htmlFor="billingCountry">Country</Label>
+                    <Select value={formData.billingAddress.country} onValueChange={(value) => handleAddressChange('billingAddress', 'country', value)}>
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="US">United States</SelectItem>
+                        <SelectItem value="CA">Canada</SelectItem>
+                        <SelectItem value="MX">Mexico</SelectItem>
+                        <SelectItem value="GB">United Kingdom</SelectItem>
+                        <SelectItem value="DE">Germany</SelectItem>
+                        <SelectItem value="FR">France</SelectItem>
+                        <SelectItem value="AU">Australia</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Shipping Address */}
+            <Card>
+              <CardHeader>
+                <CardTitle>Shipping Address</CardTitle>
+                <CardDescription>
+                  Delivery address for orders and shipments
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div>
+                  <Label htmlFor="shippingStreet">Street Address</Label>
+                  <Input
+                    id="shippingStreet"
+                    value={formData.shippingAddress.street}
+                    onChange={(e) => handleAddressChange('shippingAddress', 'street', e.target.value)}
+                    placeholder="123 Main Street"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <Label htmlFor="shippingCity">City</Label>
+                    <Input
+                      id="shippingCity"
+                      value={formData.shippingAddress.city}
+                      onChange={(e) => handleAddressChange('shippingAddress', 'city', e.target.value)}
+                      placeholder="New York"
+                    />
+                  </div>
+
+                  <div>
+                    <Label htmlFor="shippingState">State</Label>
+                    <USStatesSelect
+                      value={formData.shippingAddress.state}
+                      onValueChange={(value) => handleAddressChange('shippingAddress', 'state', value)}
+                      placeholder="Select state"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <Label htmlFor="shippingZipCode">ZIP Code</Label>
+                    <Input
+                      id="shippingZipCode"
+                      value={formData.shippingAddress.zipCode}
+                      onChange={(e) => handleAddressChange('shippingAddress', 'zipCode', e.target.value)}
+                      placeholder="10001"
+                    />
+                  </div>
+
+                  <div>
+                    <Label htmlFor="shippingCountry">Country</Label>
+                    <Select value={formData.shippingAddress.country} onValueChange={(value) => handleAddressChange('shippingAddress', 'country', value)}>
                       <SelectTrigger>
                         <SelectValue />
                       </SelectTrigger>

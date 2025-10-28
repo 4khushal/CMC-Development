@@ -9,10 +9,24 @@ export function ReactQueryProvider({ children }: { children: ReactNode }) {
       new QueryClient({
         defaultOptions: {
           queries: {
-            staleTime: 60 * 1000, // 1 minute
-            gcTime: 5 * 60 * 1000, // 5 minutes
-            retry: 1,
+            staleTime: 5 * 60 * 1000, // 5 minutes - increased for better performance
+            gcTime: 10 * 60 * 1000, // 10 minutes - increased for better caching
+            retry: (failureCount, error: any) => {
+              // Don't retry on 4xx errors (client errors)
+              if (error?.status >= 400 && error?.status < 500) {
+                return false
+              }
+              // Retry up to 2 times for other errors
+              return failureCount < 2
+            },
             refetchOnWindowFocus: false,
+            refetchOnMount: false, // Prevent unnecessary refetches
+            refetchOnReconnect: 'always',
+            networkMode: 'online',
+          },
+          mutations: {
+            retry: 1,
+            networkMode: 'online',
           },
         },
       })

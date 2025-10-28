@@ -147,37 +147,96 @@ export function mapAcumaticaQuoteLinesToCRM(acumaticaLines: AcumaticaQuoteLine[]
   }))
 }
 
-export function mapCRMQuoteToAcumatica(quote: Quote, lines: QuoteLine[]): any {
+export function mapCRMQuoteToAcumatica(quote: any, lines: any[]): any {
+  // Calculate subtotal from line items
+  const subtotal = lines.reduce((sum: number, line: any) => sum + (Number(line.lineTotal) || 0), 0)
+  const discount = subtotal * ((Number(quote.headerDiscountPct) || 0) / 100)
+  const total = subtotal - discount + (Number(quote.tax) || 0) + (Number(quote.shipping) || 0)
+
+  // Format dates
+  const formatDate = (date: Date | string | null | undefined): string => {
+    if (!date) return new Date().toISOString().split('T')[0]
+    const d = new Date(date)
+    return d.toISOString().split('T')[0]
+  }
+
+  // Get billing information
+  const billTo = quote.billTo as any || {}
+  const shipTo = quote.shipTo as any || {}
+
   return {
-    CustomerID: { value: quote.customerIdAcu || '1000093' },
-    ExternalRef: { value: quote.externalRef || `CRM-${quote.number}` },
-    OrderType: { value: quote.orderType || 'QT' },
-    Description: { value: quote.description || '' },
-    FinancialSettings: {
-      Terms: { value: quote.terms || 'Net 30' },
-      Branch: { value: quote.branch || 'PU' }
+    "UsrCCSubTotal": { "value": null },
+    "UsrCCRequestedTransferDate": { "value": formatDate(quote.expirationDate) },
+    "Status": { "value": quote.status || "Draft" },
+    "ShipVia": { "value": quote.shipVia || "CCWOLWDA" },
+    "ShipToContactOverride": { "value": true },
+    "ShipToContact": {
+      "Phone1": { "value": shipTo.phone || "" },
+      "Email": { "value": shipTo.email || "" },
+      "BusinessName": { "value": shipTo.company || "" },
+      "Attention": { "value": shipTo.contact || "" }
     },
-    TaxZone: { value: quote.taxZone || 'AVALARA' },
-    TaxCalculationMode: { value: 'Line' },
-    CuryOpenTaxTotal: { value: quote.taxTotal || 0 },
-    CuryOrderTotal: { value: quote.orderTotal || quote.amount || 0 },
-    CuryMarginAmt: { value: 0 },
-    CuryTaxTotal: { value: quote.taxTotal || 0 },
-    CuryLineTotal: { value: quote.orderTotal || quote.amount || 0 },
-    Details: lines.map(line => ({
-      InventoryID: { value: line.inventoryId || 'ABRANCH' },
-      Description: { value: line.lineDescription || line.product?.name || 'Product' },
-      Qty: { value: line.quantity },
-      UOM: { value: line.uom || 'EA' },
-      UnitPrice: { value: line.unitPrice },
-      DiscountPct: { value: line.discountPct },
-      TaxZone: { value: line.taxZone || 'AVALARA' },
-      TaxCategory: { value: line.taxCategory || 'TAXABLE' },
-      CuryLineTotal: { value: line.lineTotal },
-      CuryExtPrice: { value: line.extendedPrice || line.lineTotal },
-      CuryUnitCost: { value: line.unitCost || 0 },
-      CuryMarginAmt: { value: line.unitCost ? (line.unitPrice - line.unitCost) * line.quantity : 0 }
-    }))
+    "ShipToAddressOverride": { "value": true },
+    "ShipToAddress": {
+      "RevisionID": { "value": "1" }, // Required field - set to 1 for new addresses
+      "Validated": { "value": false },
+      "IsValidated": { "value": false }, // Required field for address validation
+      "State": { "value": shipTo.state || "" },
+      "PostalCode": { "value": shipTo.zipCode || "" },
+      "Country": { "value": shipTo.country || "US" },
+      "City": { "value": shipTo.city || "" },
+      "AddressLine2": { "value": "" },
+      "AddressLine1": { "value": shipTo.street || "" }
+    },
+    "ShippingSettings": { "ShipVia": { "value": quote.shipVia || "CCWOLWDA" } },
+    "RequestedOn": { "value": formatDate(quote.createdAt) },
+    "OrderType": { "value": quote.orderType || "QT" },
+    "OrderTotal": { "value": total },
+    "OrderNbr": { "value": quote.number || "" },
+    "LeadTime": { "value": "8-9 Weeks" },
+    "HoldReason": { "value": "Ready to Convert" },
+    "FinancialSettings": {
+      "Terms": { "value": quote.terms || "5050" },
+      "Branch": { "value": quote.branch || "PU" }
+    },
+    "ExternalRef": { "value": quote.externalRef || "" },
+    "Description": { "value": quote.description || (quote as any).name || "" },
+    "CustomerOrder": { "value": "" },
+    "CustomerID": { "value": quote.customerIdAcu || quote.customerId || null },
+    "custom": {
+      "Document": {
+        "AttributeRSMCONFIRM": { "value": false },
+        "AttributePONUMBER": { "value": "" },
+        "AttributePAYMENTEMA": { "value": null },
+        "AttributeHANDEMAIL": { "value": false },
+        "AttributeEMAILDFA": { "value": billTo.email || "" },
+        "AttributeDRAWRQDATE": { "value": null },
+        "AttributeDFASENT": { "value": false },
+        "AttributeCLOSEDATE": { "value": formatDate(quote.expirationDate) },
+        "AttributeCCINFO": { "value": false }
+      }
+    },
+    "CuryPremiumFreightAmt": { "value": quote.shipping || 0 },
+    "BillToContactOverride": { "value": true },
+    "BillToContact": {
+      "Phone1": { "value": billTo.phone || "" },
+      "Email": { "value": billTo.email || "" },
+      "BusinessName": { "value": billTo.company || "" },
+      "Attention": { "value": billTo.contact || "" }
+    },
+    "BillToAddressOverride": { "value": true },
+    "BillToAddress": {
+      "RevisionID": { "value": "1" }, // Required field - set to 1 for new addresses
+      "Validated": { "value": false },
+      "IsValidated": { "value": false }, // Required field for address validation
+      "State": { "value": billTo.state || "" },
+      "PostalCode": { "value": billTo.zipCode || "" },
+      "Country": { "value": billTo.country || "US" },
+      "City": { "value": billTo.city || "" },
+      "AddressLine2": { "value": "" },
+      "AddressLine1": { "value": billTo.street || "" }
+    },
+    "Date": { "value": formatDate(quote.createdAt) }
   }
 }
 

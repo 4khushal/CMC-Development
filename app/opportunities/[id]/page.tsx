@@ -5,9 +5,18 @@ import { useParams } from 'next/navigation'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { ArrowLeft, Edit, Trash2, Calendar, DollarSign, Target, User, Building2, Loader2, FileText, Users, ChevronDown, Plus } from 'lucide-react'
+import { ArrowLeft, Edit, Trash2, Calendar, DollarSign, Target, User, Building2, Loader2, FileText, Users, ChevronDown, Plus, RefreshCw } from 'lucide-react'
 import Link from 'next/link'
-import QuoteCreationModal from '@/components/quote-creation-modal'
+import { useAlertModals } from '@/lib/alert-utils'
+
+interface Account {
+  id: string
+  name: string
+  type: string
+  customerId?: string
+  phone?: string
+  email?: string
+}
 
 interface Opportunity {
   id: string
@@ -20,12 +29,12 @@ interface Opportunity {
   accountId?: string
   createdAt: string
   updatedAt: string
+  Account?: Account
 }
 
 interface Quote {
   id: string
   number: string
-  name: string
   status: string
   amount: number
   createdAt: string
@@ -36,6 +45,20 @@ interface Quote {
   }
   syncStatus?: string
   acumaticaQuoteId?: string
+  description?: string
+  name?: string
+  orderType?: string
+  customerId?: string
+  accountId?: string
+  subTotal?: number
+  tax?: number
+  shipping?: number
+  terms?: string
+  branch?: string
+  lastSyncError?: string
+  acumaticaSyncAt?: string
+  acumaticaSyncError?: string
+  lineItems?: any[]
 }
 
 const stageColors = {
@@ -57,19 +80,7 @@ export default function OpportunityDetailPage() {
   const [activeTab, setActiveTab] = useState<'details' | 'related'>('details')
   const [quotes, setQuotes] = useState<Quote[]>([])
   const [quotesLoading, setQuotesLoading] = useState(false)
-  const [showQuoteModal, setShowQuoteModal] = useState(false)
-
-  useEffect(() => {
-    if (opportunityId) {
-      fetchOpportunity()
-    }
-  }, [opportunityId])
-
-  useEffect(() => {
-    if (activeTab === 'related' && opportunityId) {
-      fetchQuotes()
-    }
-  }, [activeTab, opportunityId])
+  const { showErrorAlert, showSuccessAlert } = useAlertModals()
 
   const fetchOpportunity = async () => {
     try {
@@ -93,26 +104,49 @@ export default function OpportunityDetailPage() {
     }
   }
 
+  useEffect(() => {
+    if (opportunityId) {
+      fetchOpportunity()
+    }
+  }, [opportunityId])
+
+  useEffect(() => {
+    if (activeTab === 'related' && opportunityId) {
+      fetchQuotes()
+    }
+  }, [activeTab, opportunityId])
+
   const fetchQuotes = async () => {
     try {
       setQuotesLoading(true)
-      const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:3001'
-      const response = await fetch(`${baseUrl}/api/quotes?opportunityId=${opportunityId}`)
+      console.log('Fetching quotes for opportunity:', opportunityId)
+      
+      // Fetch quotes from Supabase API (primary source)
+      const response = await fetch(`/api/quotes-supabase?opportunityId=${opportunityId}`)
+      
       if (response.ok) {
         const data = await response.json()
-        setQuotes(data.quotes || [])
+        const quotes = data.quotes || []
+        
+        // Sort quotes by creation date (newest first)
+        const sortedQuotes = quotes.sort((a: Quote, b: Quote) => 
+          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+        )
+        
+        console.log(`Found ${sortedQuotes.length} quotes for opportunity ${opportunityId}:`, sortedQuotes)
+        setQuotes(sortedQuotes)
+      } else {
+        console.error('Failed to fetch quotes:', response.status, response.statusText)
+        setQuotes([])
       }
     } catch (err) {
       console.error('Failed to fetch quotes:', err)
+      setQuotes([])
     } finally {
       setQuotesLoading(false)
     }
   }
 
-  const handleQuoteCreated = () => {
-    // Refresh quotes list
-    fetchQuotes()
-  }
 
   const handleDelete = async () => {
     if (!confirm('Are you sure you want to delete this opportunity? This action cannot be undone.')) {
@@ -130,11 +164,11 @@ export default function OpportunityDetailPage() {
         window.location.href = '/opportunities'
       } else {
         const errorData = await response.json()
-        alert(`Failed to delete opportunity: ${errorData.error || 'Unknown error'}`)
+        showErrorAlert(`Failed to delete opportunity: ${errorData.error || 'Unknown error'}`)
       }
     } catch (err) {
       console.error('Error deleting opportunity:', err)
-      alert('An error occurred while deleting the opportunity.')
+      showErrorAlert('An error occurred while deleting the opportunity.')
     } finally {
       setDeleting(false)
     }
@@ -169,7 +203,7 @@ export default function OpportunityDetailPage() {
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
         <div className="text-center">
           <h1 className="text-2xl font-bold text-gray-900 mb-4">Opportunity Not Found</h1>
-          <p className="text-gray-600 mb-4">The opportunity you're looking for doesn't exist.</p>
+          <p className="text-gray-600 mb-4">The opportunity you&apos;re looking for doesn&apos;t exist.</p>
           <Button asChild>
             <Link href="/opportunities">Back to Opportunities</Link>
           </Button>
@@ -388,10 +422,23 @@ export default function OpportunityDetailPage() {
                           </CardDescription>
                         </div>
                       </div>
-                      <Button onClick={() => setShowQuoteModal(true)}>
-                        <Plus className="h-4 w-4 mr-2" />
-                        New Quote
-                      </Button>
+                      <div className="flex space-x-2">
+                        <Button 
+                          variant="outline" 
+                          size="sm"
+                          onClick={fetchQuotes}
+                          disabled={quotesLoading}
+                        >
+                          <RefreshCw className={`h-4 w-4 mr-2 ${quotesLoading ? 'animate-spin' : ''}`} />
+                          Refresh
+                        </Button>
+                        <Button asChild>
+                          <Link href={`/quotes/create-advanced?opportunityId=${opportunityId}`}>
+                            <Plus className="h-4 w-4 mr-2" />
+                            Advanced Quote
+                          </Link>
+                        </Button>
+                      </div>
                     </div>
                   </CardHeader>
                   <CardContent className="p-0">
@@ -412,10 +459,16 @@ export default function OpportunityDetailPage() {
                                 Quote Name
                               </th>
                               <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                Quote Creation Date
+                                Status
                               </th>
                               <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                Total Price
+                                Amount
+                              </th>
+                              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                Sync Status
+                              </th>
+                              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                Created Date
                               </th>
                               <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
                                 Actions
@@ -428,29 +481,79 @@ export default function OpportunityDetailPage() {
                                 <td className="px-6 py-4 whitespace-nowrap">
                                   <Link 
                                     href={`/quotes/${quote.id}`}
-                                    className="text-blue-600 hover:text-blue-800 underline"
+                                    className="text-blue-600 hover:text-blue-800 underline font-medium"
                                   >
-                                    {quote.number}
+                                    {quote.number || 'N/A'}
                                   </Link>
                                 </td>
                                 <td className="px-6 py-4 whitespace-nowrap">
-                                  <Link 
-                                    href={`/quotes/${quote.id}`}
-                                    className="text-blue-600 hover:text-blue-800 underline"
+                                  <div className="flex flex-col">
+                                    <Link 
+                                      href={`/quotes/${quote.id}`}
+                                      className="text-blue-600 hover:text-blue-800 underline font-medium"
+                                    >
+                                      {quote.name || quote.description || 'Unnamed Quote'}
+                                    </Link>
+                                    {quote.orderType && (
+                                      <span className="text-xs text-gray-500 mt-1">
+                                        {quote.orderType}
+                                      </span>
+                                    )}
+                                  </div>
+                                </td>
+                                <td className="px-6 py-4 whitespace-nowrap">
+                                  <Badge 
+                                    variant={quote.status === 'Draft' ? 'secondary' : 
+                                           quote.status === 'Sent' ? 'default' : 
+                                           quote.status === 'Approved' ? 'default' : 'outline'}
+                                    className="text-xs"
                                   >
-                                    {quote.name || quote.billTo?.company || 'Unnamed Quote'}
-                                  </Link>
+                                    {quote.status || 'Unknown'}
+                                  </Badge>
+                                </td>
+                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 font-medium">
+                                  ${(quote.amount || 0).toLocaleString()}
+                                </td>
+                                <td className="px-6 py-4 whitespace-nowrap">
+                                  <div className="flex flex-col">
+                                    <Badge 
+                                      variant={quote.syncStatus === 'SUCCESS' ? 'default' : 
+                                             quote.syncStatus === 'PENDING' ? 'secondary' : 
+                                             quote.syncStatus === 'FAILED' ? 'destructive' : 'outline'}
+                                      className="text-xs w-fit"
+                                    >
+                                      {quote.syncStatus || 'Unknown'}
+                                    </Badge>
+                                    {quote.acumaticaQuoteId && (
+                                      <span className="text-xs text-gray-500 mt-1">
+                                        ID: {quote.acumaticaQuoteId.substring(0, 8)}...
+                                      </span>
+                                    )}
+                                  </div>
                                 </td>
                                 <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                                  {new Date(quote.createdAt).toLocaleDateString()}
-                                </td>
-                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                                  ${quote.amount?.toLocaleString() || '0'}
+                                  <div className="flex flex-col">
+                                    <span>{new Date(quote.createdAt).toLocaleDateString()}</span>
+                                    <span className="text-xs text-gray-500">
+                                      {new Date(quote.createdAt).toLocaleTimeString()}
+                                    </span>
+                                  </div>
                                 </td>
                                 <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                                  <button className="text-gray-400 hover:text-gray-600 p-1 rounded">
-                                    <ChevronDown className="h-4 w-4" />
-                                  </button>
+                                  <div className="flex items-center justify-end space-x-2">
+                                    <Link 
+                                      href={`/quotes/${quote.id}`}
+                                      className="text-blue-600 hover:text-blue-800 text-xs"
+                                    >
+                                      View
+                                    </Link>
+                                    <Link 
+                                      href={`/quotes/${quote.id}/edit`}
+                                      className="text-gray-600 hover:text-gray-800 text-xs"
+                                    >
+                                      Edit
+                                    </Link>
+                                  </div>
                                 </td>
                               </tr>
                             ))}
@@ -468,10 +571,13 @@ export default function OpportunityDetailPage() {
                     ) : (
                       <div className="text-center py-8">
                         <FileText className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-                        <p className="text-gray-500">No quotes found for this opportunity</p>
-                        <Button className="mt-4" onClick={() => setShowQuoteModal(true)}>
-                          <Plus className="h-4 w-4 mr-2" />
-                          Create Quote
+                        <h3 className="text-lg font-medium text-gray-900 mb-2">No quotes found</h3>
+                        <p className="text-gray-500 mb-4">This opportunity doesn't have any associated quotes yet.</p>
+                        <Button asChild>
+                          <Link href={`/quotes/create-advanced?opportunityId=${opportunityId}`}>
+                            <Plus className="h-4 w-4 mr-2" />
+                            Create Advanced Quote
+                          </Link>
                         </Button>
                       </div>
                     )}
@@ -620,13 +726,6 @@ export default function OpportunityDetailPage() {
         </div>
       </div>
 
-      {/* Quote Creation Modal */}
-      <QuoteCreationModal
-        isOpen={showQuoteModal}
-        onClose={() => setShowQuoteModal(false)}
-        opportunityId={opportunityId}
-        onSuccess={handleQuoteCreated}
-      />
     </div>
   )
 }

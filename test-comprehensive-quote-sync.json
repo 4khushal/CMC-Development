@@ -1,0 +1,50 @@
+{
+  "quoteName": "Comprehensive Quote Sync Test",
+  "amount": 25000,
+  "status": "DRAFT",
+  "expirationDate": "2024-12-31",
+  "terms": "N30",
+  "description": "Comprehensive test for quote sync with Customer ID from Account",
+  "opportunityId": "opp-1760462704991-483",
+  "lineItems": [
+    {
+      "productName": "Premium Product A",
+      "description": "High-end product for testing",
+      "quantity": 1,
+      "unitPrice": 15000,
+      "lineTotal": 15000,
+      "discountPct": 0
+    },
+    {
+      "productName": "Standard Product B",
+      "description": "Standard product for testing",
+      "quantity": 2,
+      "unitPrice": 5000,
+      "lineTotal": 10000,
+      "discountPct": 0
+    }
+  ],
+  "billTo": {
+    "company": "Test Company Inc",
+    "contact": "John Doe",
+    "email": "john.doe@testcompany.com",
+    "phone": "555-123-4567",
+    "street": "123 Test Street",
+    "city": "Test City",
+    "state": "CA",
+    "zipCode": "90210",
+    "country": "US"
+  },
+  "shipTo": {
+    "company": "Test Company Inc",
+    "contact": "Jane Smith",
+    "email": "jane.smith@testcompany.com",
+    "phone": "555-987-6543",
+    "street": "456 Shipping Avenue",
+    "city": "Los Angeles",
+    "state": "CA",
+    "zipCode": "90210",
+    "country": "US",
+    "shipVia": "CCWOLWDA"
+  }
+}

@@ -1,57 +1,45 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Search, Package, DollarSign, Tag, Building2 } from 'lucide-react'
+import { Search, Package, DollarSign, Tag, Building2, Plus, Eye, Edit } from 'lucide-react'
+import Link from 'next/link'
 
 interface Product {
   id: string
-  sku: string
   name: string
-  description?: string
-  price: number
+  sku: string
+  family?: string
+  active: boolean
+  standardPrice: number
   brand: string
-  category: string
-  isActive: boolean
-  itemIdAcu?: string
+  finish?: string
+  material?: string
+  dimensions?: string
+  itemIdAcu: string
+  uom?: string
+  itemClass?: string
+  imageUrl?: string
+  specUrl?: string
   createdAt: string
+  updatedAt: string
 }
 
-const brandColors = {
-  APU: 'bg-red-100 text-red-800',
-  PU: 'bg-blue-100 text-blue-800',
-  SBS: 'bg-green-100 text-green-800',
-  WB: 'bg-purple-100 text-purple-800',
-  SY: 'bg-orange-100 text-orange-800',
-  HL: 'bg-cyan-100 text-cyan-800'
-}
 
-const categoryColors = {
-  SIDING: 'bg-blue-100 text-blue-800',
-  TRIM: 'bg-green-100 text-green-800',
-  ACCESSORIES: 'bg-purple-100 text-purple-800',
-  TOOLS: 'bg-orange-100 text-orange-800'
-}
 
 export default function ProductsPage() {
   const [products, setProducts] = useState<Product[]>([])
   const [loading, setLoading] = useState(true)
   const [filters, setFilters] = useState({
     search: '',
-    brand: '',
-    category: '',
     isActive: ''
   })
 
-  useEffect(() => {
-    fetchProducts()
-  }, [filters])
-
-  const fetchProducts = async () => {
+  const fetchProducts = useCallback(async () => {
     try {
       const response = await fetch('/api/products')
       if (response.ok) {
@@ -62,50 +50,79 @@ export default function ProductsPage() {
         const mockProducts: Product[] = [
           {
             id: '1',
-            sku: 'APU-SID-001',
             name: 'APU Architectural Panel - Charcoal',
-            description: 'High-quality architectural panel for commercial applications',
-            price: 45.50,
+            sku: 'APU-SID-001',
+            family: 'Architectural Panels',
+            standardPrice: 45.50,
             brand: 'APU',
-            category: 'SIDING',
-            isActive: true,
-            itemIdAcu: 'APU001',
-            createdAt: '2024-01-15T10:30:00Z'
+            finish: 'Charcoal',
+            material: 'Steel',
+            dimensions: '12x8 inches',
+            active: true,
+            itemIdAcu: 'APU-SID-001',
+            uom: 'SQ',
+            itemClass: 'Panel',
+            imageUrl: '',
+            specUrl: '',
+            createdAt: '2024-01-15T10:30:00Z',
+            updatedAt: '2024-01-15T10:30:00Z'
           },
           {
             id: '2',
-            sku: 'PU-TRM-002',
             name: 'PU Trim Board - White',
-            description: 'Durable trim board for residential applications',
-            price: 28.75,
+            sku: 'PU-TRM-002',
+            family: 'Trim Boards',
+            standardPrice: 28.75,
             brand: 'PU',
-            category: 'TRIM',
-            isActive: true,
-            itemIdAcu: 'PU002',
-            createdAt: '2024-01-14T14:20:00Z'
+            finish: 'White',
+            material: 'Aluminum',
+            dimensions: '6x1 inches',
+            active: true,
+            itemIdAcu: 'PU-TRM-002',
+            uom: 'LN',
+            itemClass: 'Trim',
+            imageUrl: '',
+            specUrl: '',
+            createdAt: '2024-01-14T14:20:00Z',
+            updatedAt: '2024-01-14T14:20:00Z'
           },
           {
             id: '3',
-            sku: 'SBS-ACC-003',
             name: 'SBS Corner Accessory Kit',
-            description: 'Complete corner installation kit',
-            price: 125.00,
+            sku: 'SBS-ACC-003',
+            family: 'Accessories',
+            standardPrice: 125.00,
             brand: 'SBS',
-            category: 'ACCESSORIES',
-            isActive: true,
-            itemIdAcu: 'SBS003',
-            createdAt: '2024-01-13T09:15:00Z'
+            finish: 'Natural',
+            material: 'Steel',
+            dimensions: 'Various',
+            active: true,
+            itemIdAcu: 'SBS-ACC-003',
+            uom: 'EA',
+            itemClass: 'Accessory',
+            imageUrl: '',
+            specUrl: '',
+            createdAt: '2024-01-13T09:15:00Z',
+            updatedAt: '2024-01-13T09:15:00Z'
           },
           {
             id: '4',
-            sku: 'WB-TOOL-004',
             name: 'WB Installation Tool Set',
-            description: 'Professional installation tools',
-            price: 89.99,
+            sku: 'WB-TOOL-004',
+            family: 'Tools',
+            standardPrice: 89.99,
             brand: 'WB',
-            category: 'TOOLS',
-            isActive: false,
-            createdAt: '2024-01-12T16:45:00Z'
+            finish: 'Chrome',
+            material: 'Steel',
+            dimensions: 'Toolbox',
+            active: false,
+            itemIdAcu: 'WB-TOOL-004',
+            uom: 'EA',
+            itemClass: 'Tool',
+            imageUrl: '',
+            specUrl: '',
+            createdAt: '2024-01-12T16:45:00Z',
+            updatedAt: '2024-01-12T16:45:00Z'
           }
         ]
 
@@ -114,23 +131,17 @@ export default function ProductsPage() {
         
         if (filters.search) {
           filtered = filtered.filter(product => 
-            product.sku.toLowerCase().includes(filters.search.toLowerCase()) ||
             product.name.toLowerCase().includes(filters.search.toLowerCase()) ||
-            product.description?.toLowerCase().includes(filters.search.toLowerCase())
+            product.sku?.toLowerCase().includes(filters.search.toLowerCase()) ||
+            product.family?.toLowerCase().includes(filters.search.toLowerCase()) ||
+            product.finish?.toLowerCase().includes(filters.search.toLowerCase()) ||
+            product.material?.toLowerCase().includes(filters.search.toLowerCase())
           )
-        }
-        
-        if (filters.brand) {
-          filtered = filtered.filter(product => product.brand === filters.brand)
-        }
-        
-        if (filters.category) {
-          filtered = filtered.filter(product => product.category === filters.category)
         }
         
         if (filters.isActive !== '') {
           const isActive = filters.isActive === 'true'
-          filtered = filtered.filter(product => product.isActive === isActive)
+          filtered = filtered.filter(product => product.active === isActive)
         }
 
         setProducts(filtered)
@@ -140,7 +151,11 @@ export default function ProductsPage() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [filters])
+
+  useEffect(() => {
+    fetchProducts()
+  }, [fetchProducts])
 
   if (loading) {
     return (
@@ -162,6 +177,14 @@ export default function ProductsPage() {
             <div>
               <h1 className="text-3xl font-bold text-gray-900">Products</h1>
               <p className="text-gray-600">Manage your product catalog</p>
+            </div>
+            <div>
+              <Button asChild>
+                <Link href="/products/new">
+                  <Plus className="h-4 w-4 mr-2" />
+                  Add New Product
+                </Link>
+              </Button>
             </div>
           </div>
         </div>
@@ -186,48 +209,16 @@ export default function ProductsPage() {
                 </div>
               </div>
               
-              <div>
-                <label className="text-sm font-medium mb-2 block">Brand</label>
-                <Select value={filters.brand} onValueChange={(value) => setFilters(prev => ({ ...prev, brand: value }))}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="All brands" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="">All brands</SelectItem>
-                    <SelectItem value="APU">APU</SelectItem>
-                    <SelectItem value="PU">PU</SelectItem>
-                    <SelectItem value="SBS">SBS</SelectItem>
-                    <SelectItem value="WB">WB</SelectItem>
-                    <SelectItem value="SY">SY</SelectItem>
-                    <SelectItem value="HL">HL</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
 
-              <div>
-                <label className="text-sm font-medium mb-2 block">Category</label>
-                <Select value={filters.category} onValueChange={(value) => setFilters(prev => ({ ...prev, category: value }))}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="All categories" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="">All categories</SelectItem>
-                    <SelectItem value="SIDING">Siding</SelectItem>
-                    <SelectItem value="TRIM">Trim</SelectItem>
-                    <SelectItem value="ACCESSORIES">Accessories</SelectItem>
-                    <SelectItem value="TOOLS">Tools</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
 
               <div>
                 <label className="text-sm font-medium mb-2 block">Status</label>
-                <Select value={filters.isActive} onValueChange={(value) => setFilters(prev => ({ ...prev, isActive: value }))}>
+                <Select value={filters.isActive || "all"} onValueChange={(value) => setFilters(prev => ({ ...prev, isActive: value === "all" ? "" : value }))}>
                   <SelectTrigger>
                     <SelectValue placeholder="All statuses" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="">All statuses</SelectItem>
+                    <SelectItem value="all">All statuses</SelectItem>
                     <SelectItem value="true">Active</SelectItem>
                     <SelectItem value="false">Inactive</SelectItem>
                   </SelectContent>
@@ -237,79 +228,108 @@ export default function ProductsPage() {
           </CardContent>
         </Card>
 
-        {/* Products Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {products.map((product) => (
-            <Card key={product.id} className="hover:shadow-lg transition-shadow">
-              <CardHeader>
-                <div className="flex items-start justify-between">
-                  <div>
-                    <CardTitle className="text-lg">{product.name}</CardTitle>
-                    <CardDescription className="mt-1">
-                      {product.sku}
-                    </CardDescription>
-                  </div>
-                  <div className="flex flex-col space-y-2">
-                    <Badge className={brandColors[product.brand as keyof typeof brandColors]}>
-                      {product.brand}
-                    </Badge>
-                    <Badge className={categoryColors[product.category as keyof typeof categoryColors]}>
-                      {product.category}
-                    </Badge>
-                  </div>
-                </div>
-              </CardHeader>
-              
-              <CardContent>
-                <div className="space-y-4">
-                  {/* Description */}
-                  {product.description && (
-                    <div>
-                      <p className="text-sm text-gray-600 line-clamp-2">{product.description}</p>
-                    </div>
-                  )}
-
-                  {/* Price */}
-                  <div className="flex items-center">
-                    <DollarSign className="h-4 w-4 text-gray-400 mr-2" />
-                    <span className="text-xl font-semibold">
-                      ${product.price.toFixed(2)}
-                    </span>
-                  </div>
-
-                  {/* Acumatica ID */}
-                  {product.itemIdAcu && (
-                    <div className="flex items-center">
-                      <Building2 className="h-4 w-4 text-gray-400 mr-2" />
-                      <span className="text-sm text-gray-600">
-                        Acumatica: {product.itemIdAcu}
-                      </span>
-                    </div>
-                  )}
-
-                  {/* Status */}
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center">
-                      <Package className="h-4 w-4 text-gray-400 mr-2" />
-                      <span className="text-sm text-gray-600">Status</span>
-                    </div>
-                    <Badge variant={product.isActive ? "default" : "secondary"}>
-                      {product.isActive ? 'Active' : 'Inactive'}
-                    </Badge>
-                  </div>
-
-                  {/* Actions */}
-                  <div className="pt-4 border-t">
-                    <Button variant="outline" size="sm" className="w-full">
-                      <Tag className="h-4 w-4 mr-2" />
-                      View Details
-                    </Button>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
+        {/* Products Table */}
+        <Card>
+          <CardContent className="p-0">
+            <div className="overflow-x-auto">
+              <table className="w-full table-auto">
+                <thead className="bg-gray-50 border-b">
+                  <tr>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Product
+                    </th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      SKU
+                    </th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Family
+                    </th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Price
+                    </th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Status
+                    </th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Created
+                    </th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Actions
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="bg-white divide-y divide-gray-200">
+                  {products.map((product) => (
+                    <tr 
+                      key={product.id} 
+                      className="hover:bg-gray-50 cursor-pointer"
+                      onClick={() => {
+                        console.log('🖱️ [PRODUCT ROW CLICK]', {
+                          productId: product.id,
+                          productName: product.name,
+                          timestamp: new Date().toISOString()
+                        })
+                        window.location.href = `/products/${product.id}`
+                      }}
+                    >
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <div className="text-sm font-medium text-gray-900">{product.name}</div>
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <div className="text-sm text-gray-900 font-mono">{product.sku || 'No SKU'}</div>
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="text-sm text-gray-900 max-w-xs truncate">
+                          {product.family || 'No family'}
+                        </div>
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <div className="text-sm font-medium text-gray-900">
+                          ${product.standardPrice.toFixed(2)}
+                        </div>
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <Badge variant={product.active ? "default" : "secondary"}>
+                          {product.active ? 'Active' : 'Inactive'}
+                        </Badge>
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <div className="text-sm text-gray-500">
+                          {new Date(product.createdAt).toLocaleDateString()}
+                        </div>
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                        <div 
+                          className="flex space-x-2"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            console.log('🖱️ [PRODUCT ACTIONS CLICK]', {
+                              productId: product.id,
+                              timestamp: new Date().toISOString()
+                            })
+                          }}
+                        >
+                          <Button variant="outline" size="sm" asChild>
+                            <Link href={`/products/${product.id}`}>
+                              <Eye className="h-4 w-4 mr-1" />
+                              View
+                            </Link>
+                          </Button>
+                          <Button variant="outline" size="sm" asChild>
+                            <Link href={`/products/${product.id}/edit`}>
+                              <Edit className="h-4 w-4 mr-1" />
+                              Edit
+                            </Link>
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </CardContent>
+        </Card>
 
         {products.length === 0 && (
           <Card>
@@ -317,10 +337,21 @@ export default function ProductsPage() {
               <Package className="h-12 w-12 text-gray-400 mx-auto mb-4" />
               <h3 className="text-lg font-medium text-gray-900 mb-2">No products found</h3>
               <p className="text-gray-500 mb-4">
-                {filters.search || filters.brand || filters.category || filters.isActive
+                {filters.search || filters.isActive
                   ? 'Try adjusting your filters to see more results.'
                   : 'No products available in the catalog.'}
               </p>
+              <div className="flex justify-center space-x-4">
+                <Button asChild>
+                  <Link href="/products/new">
+                    <Plus className="h-4 w-4 mr-2" />
+                    Add Product
+                  </Link>
+                </Button>
+                <Button variant="outline" onClick={() => setFilters({ search: '', isActive: '' })}>
+                  Clear Filters
+                </Button>
+              </div>
             </CardContent>
           </Card>
         )}

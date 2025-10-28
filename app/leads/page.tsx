@@ -6,8 +6,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Plus, MoreHorizontal, RefreshCw, Edit, Trash2, Search } from 'lucide-react'
+import { Plus, MoreHorizontal, RefreshCw, Edit, Trash2, Search, Eye } from 'lucide-react'
 import Link from 'next/link'
+import { useAlertModals } from '@/lib/alert-utils'
 
 interface Lead {
   id: string
@@ -54,12 +55,13 @@ export default function LeadsPage() {
   const [filteredLeads, setFilteredLeads] = useState<Lead[]>([])
   const [loading, setLoading] = useState(true)
   const [deleting, setDeleting] = useState<string | null>(null)
+  const { showErrorAlert, showSuccessAlert } = useAlertModals()
   const [searchTerm, setSearchTerm] = useState('')
 
   // Fetch leads on component mount
   useEffect(() => {
     fetchLeads()
-  }, [])
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Filter leads based on search term
   useEffect(() => {
@@ -85,8 +87,7 @@ export default function LeadsPage() {
   const fetchLeads = async () => {
     try {
       setLoading(true)
-      const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:3000'
-      const response = await fetch(`${baseUrl}/api/leads-supabase`)
+      const response = await fetch('/api/leads-supabase')
       if (response.ok) {
         const data = await response.json()
         setLeads(data.leads || [])
@@ -100,14 +101,11 @@ export default function LeadsPage() {
   }
 
   const handleDelete = async (leadId: string) => {
-    if (!confirm('Are you sure you want to delete this lead? This action cannot be undone.')) {
-      return
-    }
+    // Note: Confirmation is now handled by the modal system
 
     try {
       setDeleting(leadId)
-      const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:3000'
-      const response = await fetch(`${baseUrl}/api/leads-supabase/${leadId}`, {
+      const response = await fetch(`/api/leads-supabase/${leadId}`, {
         method: 'DELETE'
       })
 
@@ -116,13 +114,14 @@ export default function LeadsPage() {
         const updatedLeads = leads.filter(lead => lead.id !== leadId)
         setLeads(updatedLeads)
         setFilteredLeads(updatedLeads)
+        showSuccessAlert('Lead deleted successfully!')
       } else {
         const error = await response.json()
-        alert(`Error deleting lead: ${error.error}`)
+        showErrorAlert(`Error deleting lead: ${error.error}`)
       }
     } catch (error) {
       console.error('Error deleting lead:', error)
-      alert('Error deleting lead. Please try again.')
+      showErrorAlert('Error deleting lead. Please try again.')
     } finally {
       setDeleting(null)
     }
@@ -194,31 +193,42 @@ export default function LeadsPage() {
               {searchTerm ? 'Filtered leads based on your search' : 'A list of all leads in your system'}
             </CardDescription>
           </CardHeader>
-          <CardContent>
-            <div className="overflow-x-auto">
-              <table className="w-full">
-                <thead>
-                  <tr className="border-b">
-                    <th className="text-left py-3 px-4 font-medium text-gray-900">Name</th>
-                    <th className="text-left py-3 px-4 font-medium text-gray-900">Company</th>
-                    <th className="text-left py-3 px-4 font-medium text-gray-900">Contact</th>
-                    <th className="text-left py-3 px-4 font-medium text-gray-900">Brand</th>
-                    <th className="text-left py-3 px-4 font-medium text-gray-900">Status</th>
-                    <th className="text-left py-3 px-4 font-medium text-gray-900">Score</th>
-                    <th className="text-left py-3 px-4 font-medium text-gray-900">Actions</th>
+          <CardContent className="p-0">
+            <div className="w-full">
+              <table className="w-full table-auto">
+                <thead className="bg-gray-50 border-b">
+                  <tr>
+                    <th className="px-6 py-4 text-left text-sm font-semibold text-gray-900 w-1/6">Name</th>
+                    <th className="px-6 py-4 text-left text-sm font-semibold text-gray-900 w-1/6">Company</th>
+                    <th className="px-6 py-4 text-left text-sm font-semibold text-gray-900 w-1/6">Contact</th>
+                    <th className="px-6 py-4 text-left text-sm font-semibold text-gray-900 w-1/12">Brand</th>
+                    <th className="px-6 py-4 text-left text-sm font-semibold text-gray-900 w-1/12">Status</th>
+                    <th className="px-6 py-4 text-left text-sm font-semibold text-gray-900 w-1/12">Score</th>
+                    <th className="px-6 py-4 text-right text-sm font-semibold text-gray-900 w-1/8">Actions</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="bg-white divide-y divide-gray-200">
                   {filteredLeads.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="text-center py-8 text-gray-500">
+                      <td colSpan={7} className="text-center py-12 text-gray-500">
                         {searchTerm ? 'No leads found matching your search criteria' : 'No leads found'}
                       </td>
                     </tr>
                   ) : (
                     filteredLeads.map((lead: any) => (
-                    <tr key={lead.id} className="border-b hover:bg-gray-50">
-                      <td className="py-3 px-4">
+                    <tr 
+                      key={lead.id} 
+                      className="hover:bg-gray-50 transition-colors cursor-pointer"
+                      onClick={() => {
+                        console.log('🖱️ [LEAD ROW CLICK]', {
+                          leadId: lead.id,
+                          leadName: `${lead.firstName} ${lead.lastName}`,
+                          timestamp: new Date().toISOString()
+                        })
+                        window.location.href = `/leads/${lead.id}`
+                      }}
+                    >
+                      <td className="px-6 py-4">
                         <div>
                           <div className="font-medium text-gray-900">
                             {lead.firstName} {lead.lastName}
@@ -228,33 +238,44 @@ export default function LeadsPage() {
                           </div>
                         </div>
                       </td>
-                      <td className="py-3 px-4">
-                        <div className="text-sm text-gray-900">{lead.company}</div>
+                      <td className="px-6 py-4">
+                        <div className="text-sm text-gray-900">{lead.company || '-'}</div>
                         <div className="text-sm text-gray-500">{lead.marketSegment}</div>
                       </td>
-                      <td className="py-3 px-4">
-                        <div className="text-sm text-gray-900">{lead.email}</div>
-                        <div className="text-sm text-gray-500">{lead.phone}</div>
+                      <td className="px-6 py-4">
+                        <div className="text-sm text-gray-900">{lead.email || '-'}</div>
+                        <div className="text-sm text-gray-500">{lead.phone || '-'}</div>
                       </td>
-                      <td className="py-3 px-4">
+                      <td className="px-6 py-4">
                         <Badge className={brandColors[lead.brand as keyof typeof brandColors]}>
                           {lead.brand}
                         </Badge>
                       </td>
-                      <td className="py-3 px-4">
+                      <td className="px-6 py-4">
                         <Badge className={statusColors[lead.status as keyof typeof statusColors]}>
                           {lead.status}
                         </Badge>
                       </td>
-                      <td className="py-3 px-4">
-                        <div className="text-sm font-medium text-gray-900">{lead.leadScore}</div>
+                      <td className="px-6 py-4">
+                        <div className="text-sm font-medium text-gray-900">{lead.leadScore || '-'}</div>
                       </td>
-                      <td className="py-3 px-4">
-                        <div className="flex space-x-2">
-                          <Button variant="outline" size="sm" asChild>
-                            <Link href={`/leads/${lead.id}`}>View</Link>
+                      <td className="px-6 py-4 text-right">
+                        <div 
+                          className="flex items-center justify-end space-x-1"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            console.log('🖱️ [LEAD ACTIONS CLICK]', {
+                              leadId: lead.id,
+                              timestamp: new Date().toISOString()
+                            })
+                          }}
+                        >
+                          <Button variant="outline" size="sm" asChild className="h-8 w-8 p-0">
+                            <Link href={`/leads/${lead.id}`}>
+                              <Eye className="h-4 w-4" />
+                            </Link>
                           </Button>
-                          <Button variant="outline" size="sm" asChild>
+                          <Button variant="outline" size="sm" asChild className="h-8 w-8 p-0">
                             <Link href={`/leads/${lead.id}/edit`}>
                               <Edit className="h-4 w-4" />
                             </Link>
@@ -262,9 +283,12 @@ export default function LeadsPage() {
                           <Button 
                             variant="outline" 
                             size="sm" 
-                            onClick={() => handleDelete(lead.id)}
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              handleDelete(lead.id)
+                            }}
                             disabled={deleting === lead.id}
-                            className="text-red-600 hover:text-red-700"
+                            className="h-8 w-8 p-0 text-red-600 hover:text-red-700"
                           >
                             {deleting === lead.id ? (
                               <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-red-600"></div>

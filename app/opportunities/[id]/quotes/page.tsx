@@ -1,7 +1,7 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { ArrowLeft, Plus, FileText, Send, Download, Edit } from 'lucide-react'
+import { ArrowLeft, Plus, FileText, Send, Download, Edit, RefreshCw } from 'lucide-react'
 import Link from 'next/link'
 
 // Server-side data fetching
@@ -52,10 +52,18 @@ export default async function QuotesPage({ params }: { params: { id: string } })
               <p className="text-gray-600">Manage quotes for this opportunity</p>
             </div>
             <div className="flex space-x-2">
+              <Button 
+                variant="outline" 
+                size="sm"
+                onClick={() => window.location.reload()}
+              >
+                <RefreshCw className="h-4 w-4 mr-2" />
+                Refresh
+              </Button>
               <Button asChild>
-                <Link href={`/opportunities/${params.id}/quotes/new`}>
+                <Link href={`/quotes/create-advanced?opportunityId=${params.id}`}>
                   <Plus className="h-4 w-4 mr-2" />
-                  New Quote
+                  Advanced Quote
                 </Link>
               </Button>
             </div>
@@ -68,22 +76,53 @@ export default async function QuotesPage({ params }: { params: { id: string } })
             <Card key={quote.id}>
               <CardHeader>
                 <div className="flex justify-between items-start">
-                  <div>
+                  <div className="flex-1">
                     <CardTitle className="flex items-center space-x-2">
                       <FileText className="h-5 w-5" />
-                      <span>{quote.number}</span>
+                      <Link 
+                        href={`/quotes/${quote.id}`}
+                        className="text-blue-600 hover:text-blue-800 underline"
+                      >
+                        {quote.number || 'N/A'}
+                      </Link>
                     </CardTitle>
-                    <CardDescription>
-                      Created {new Date(quote.createdAt).toLocaleDateString()}
+                    <CardDescription className="mt-1">
+                      <div className="flex flex-col space-y-1">
+                        <span className="font-medium text-gray-900">
+                          {quote.name || quote.description || 'Unnamed Quote'}
+                        </span>
+                        <span className="text-sm text-gray-500">
+                          Created {new Date(quote.createdAt).toLocaleDateString()} at {new Date(quote.createdAt).toLocaleTimeString()}
+                        </span>
+                        {quote.orderType && (
+                          <span className="text-xs text-gray-500">
+                            Type: {quote.orderType}
+                          </span>
+                        )}
+                      </div>
                     </CardDescription>
                   </div>
-                  <div className="flex items-center space-x-2">
-                    <Badge className={statusColors[quote.status as keyof typeof statusColors]}>
-                      {quote.status}
-                    </Badge>
+                  <div className="flex flex-col items-end space-y-2">
+                    <div className="flex items-center space-x-2">
+                      <Badge className={statusColors[quote.status as keyof typeof statusColors]}>
+                        {quote.status || 'Unknown'}
+                      </Badge>
+                      <Badge 
+                        variant={quote.syncStatus === 'SUCCESS' ? 'default' : 
+                               quote.syncStatus === 'PENDING' ? 'secondary' : 
+                               quote.syncStatus === 'FAILED' ? 'destructive' : 'outline'}
+                      >
+                        {quote.syncStatus || 'Unknown'}
+                      </Badge>
+                    </div>
                     <span className="text-lg font-bold text-gray-900">
-                      ${quote.amount.toLocaleString()}
+                      ${(quote.amount || 0).toLocaleString()}
                     </span>
+                    {quote.acumaticaQuoteId && (
+                      <span className="text-xs text-gray-500">
+                        Acumatica ID: {quote.acumaticaQuoteId.substring(0, 8)}...
+                      </span>
+                    )}
                   </div>
                 </div>
               </CardHeader>
@@ -165,12 +204,6 @@ export default async function QuotesPage({ params }: { params: { id: string } })
               <p className="text-gray-500 mb-4">
                 Create your first quote for this opportunity to get started.
               </p>
-              <Button asChild>
-                <Link href={`/opportunities/${params.id}/quotes/new`}>
-                  <Plus className="h-4 w-4 mr-2" />
-                  Create Quote
-                </Link>
-              </Button>
             </CardContent>
           </Card>
         )}

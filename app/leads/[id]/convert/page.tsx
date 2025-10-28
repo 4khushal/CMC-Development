@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { ArrowLeft, CheckCircle, Loader2 } from 'lucide-react'
 import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
+import { useAlertModals } from '@/lib/alert-utils'
 
 interface Lead {
   id: string
@@ -53,6 +54,7 @@ export default function ConvertLeadPage() {
   const [lead, setLead] = useState<Lead | null>(null)
   const [loading, setLoading] = useState(true)
   const [converting, setConverting] = useState(false)
+  const { showErrorAlert, showSuccessAlert } = useAlertModals()
   const [converted, setConverted] = useState(false)
   const [convertedOpportunity, setConvertedOpportunity] = useState<any>(null)
   const [acumaticaStatus, setAcumaticaStatus] = useState<string | null>(null)
@@ -77,10 +79,10 @@ export default function ConvertLeadPage() {
   useEffect(() => {
     const fetchLead = async () => {
       try {
-        const response = await fetch('/api/leads-supabase')
+        const response = await fetch(`/api/leads-supabase/${params.id}`)
         if (response.ok) {
           const data = await response.json()
-          const foundLead = data.leads?.find((l: Lead) => l.id === params.id)
+          const foundLead = data.lead
           if (foundLead) {
             setLead(foundLead)
             // Pre-populate form with lead data
@@ -97,6 +99,8 @@ export default function ConvertLeadPage() {
               brandPreference: foundLead.brand
             }))
           }
+        } else {
+          console.error('Lead not found:', response.status)
         }
       } catch (error) {
         console.error('Error fetching lead:', error)
@@ -123,7 +127,7 @@ export default function ConvertLeadPage() {
         amount: formData.opportunityBudget || 0,
         probability: 25,
         closeDate: formData.opportunityEstimatedInstallDate || new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-        primaryBrand: formData.opportunityPrimaryBrand,
+        branch: formData.opportunityPrimaryBrand,
         useCase: formData.opportunityUseCase,
         description: formData.opportunityUseCase,
         leadId: params.id
@@ -134,7 +138,7 @@ export default function ConvertLeadPage() {
         accountName: formData.accountName,
         accountType: formData.accountType,
         accountWebsite: formData.accountWebsite,
-        primaryBrand: formData.opportunityPrimaryBrand,
+        branch: formData.opportunityPrimaryBrand,
         opportunityName: `Opportunity for ${formData.contactFirstName} ${formData.contactLastName}`,
         opportunityStage: 'PROSPECTING',
         opportunityAmount: formData.opportunityBudget || 0,
@@ -179,11 +183,11 @@ export default function ConvertLeadPage() {
       } else {
         const errorData = await response.json()
         console.error('Conversion failed:', errorData)
-        alert(`Failed to convert lead: ${errorData.error || 'Please try again.'}`)
+        showErrorAlert(`Failed to convert lead: ${errorData.error || 'Please try again.'}`)
       }
     } catch (error) {
       console.error('Error converting lead:', error)
-      alert('An error occurred while converting the lead.')
+      showErrorAlert('An error occurred while converting the lead.')
     } finally {
       setConverting(false)
     }

@@ -10,6 +10,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ArrowLeft, Plus, Trash2 } from 'lucide-react'
 import Link from 'next/link'
+import { useAlertModals } from '@/lib/alert-utils'
 
 interface LineItem {
   id: string
@@ -53,6 +54,7 @@ export default function NewQuotePage() {
   const [accounts, setAccounts] = useState<Account[]>([])
   const [opportunities, setOpportunities] = useState<Opportunity[]>([])
   const [loadingAccounts, setLoadingAccounts] = useState(false)
+  const { showErrorAlert, showSuccessAlert } = useAlertModals()
   const [loadingOpportunities, setLoadingOpportunities] = useState(false)
   const [lineItems, setLineItems] = useState<LineItem[]>([
     {
@@ -249,13 +251,19 @@ export default function NewQuotePage() {
         }))
       }
 
-      const response = await fetch('/api/quotes-supabase', {
+      console.log('Creating quote with data:', quoteData)
+      
+      const response = await fetch('http://localhost:3000/api/quotes-supabase', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify(quoteData),
+        // Add timeout to prevent hanging
+        signal: AbortSignal.timeout(30000) // 30 second timeout
       })
+
+      console.log('Quote creation response status:', response.status)
 
       if (response.ok) {
         const result = await response.json()
@@ -268,7 +276,20 @@ export default function NewQuotePage() {
       }
     } catch (error) {
       console.error('Error creating quote:', error)
-      alert('Failed to create quote. Please try again.')
+      
+      let errorMessage = 'Failed to create quote. Please try again.'
+      
+      if (error instanceof Error) {
+        if (error.name === 'TimeoutError' || error.message.includes('timeout')) {
+          errorMessage = 'Request timed out. The quote may have been created but sync is still in progress. Please check the quotes list.'
+        } else if (error.message.includes('Failed to fetch')) {
+          errorMessage = 'Network error. Please check your connection and try again.'
+        } else {
+          errorMessage = `Error: ${error.message}`
+        }
+      }
+      
+      showErrorAlert(errorMessage)
     } finally {
       setLoading(false)
     }

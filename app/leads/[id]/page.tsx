@@ -1,8 +1,26 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { ArrowLeft, Edit, MoreHorizontal } from 'lucide-react'
+import { ArrowLeft, Edit, MoreHorizontal, User, MapPin, Building, Phone, Mail, Calendar, Target, Users } from 'lucide-react'
 import Link from 'next/link'
+
+const salespersonIds = [
+  { value: 'CMC-AM', label: 'CMC-AM' },
+  { value: 'CMC-BM', label: 'CMC-BM' },
+  { value: 'CMC-MF', label: 'CMC-MF' },
+  { value: 'CMC-TG', label: 'CMC-TG' },
+  { value: 'CMC-NA', label: 'CMC-NA' },
+  { value: 'WEB-SR', label: 'WEB-SR' },
+  { value: 'WEB-CM', label: 'WEB-CM' },
+  { value: 'WEB-TS', label: 'WEB-TS' },
+  { value: 'WEB-OM', label: 'WEB-OM' },
+  { value: 'WEB-KA', label: 'WEB-KA' },
+  { value: 'WEB-GT', label: 'WEB-GT' },
+  { value: 'CMC-SM', label: 'CMC-SM' },
+  { value: 'CMC-CV', label: 'CMC-CV' },
+  { value: 'CMC-LD', label: 'CMC-LD' },
+  { value: 'CMC-SAV', label: 'CMC-SAV' },
+]
 
 interface Lead {
   id: string
@@ -18,26 +36,71 @@ interface Lead {
   marketSegment: string
   contactRole: string
   createdAt: string
+  updatedAt: string
   productInterest?: string
   qualificationNotes?: string
   city?: string
   state?: string
+  zipCode?: string
   country?: string
+  address?: string
+  jobTitle?: string
+  assignedTo?: string
+  ownerCode?: string
+  duplicateConfidence?: number
 }
 
 // Server-side data fetching
 async function getLead(id: string): Promise<Lead | null> {
   try {
+    // Try to get the base URL from environment or use localhost
     const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:3000'
-    const response = await fetch(`${baseUrl}/api/leads-supabase/${id}`, {
-      cache: 'no-store'
-    })
-    if (response.ok) {
-      const data = await response.json()
-      return data.lead || null
+    
+    console.log('Fetching lead with ID:', id)
+    console.log('Using base URL:', baseUrl)
+    
+    // Add retry logic for better reliability
+    let lastError: Error | null = null
+    
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        console.log(`Attempt ${attempt} to fetch lead ${id}`)
+        
+        const response = await fetch(`${baseUrl}/api/leads-supabase/${id}`, {
+          cache: 'no-store',
+          headers: {
+            'Content-Type': 'application/json',
+          }
+        })
+        
+        console.log('Response status:', response.status)
+        
+        if (response.ok) {
+          const data = await response.json()
+          console.log('Lead data received:', data)
+          return data.lead || null
+        } else if (response.status === 404) {
+          console.log('Lead not found (404)')
+          return null
+        } else {
+          const errorText = await response.text()
+          console.error(`API Error (attempt ${attempt}):`, response.status, errorText)
+          lastError = new Error(`API Error: ${response.status} - ${errorText}`)
+        }
+      } catch (error) {
+        console.error(`Fetch error (attempt ${attempt}):`, error)
+        lastError = error as Error
+        
+        // Wait before retry (exponential backoff)
+        if (attempt < 3) {
+          await new Promise(resolve => setTimeout(resolve, attempt * 1000))
+        }
+      }
     }
+    
+    console.error('All attempts failed, last error:', lastError)
   } catch (error) {
-    console.error('Error fetching lead:', error)
+    console.error('Error in getLead function:', error)
   }
   return null
 }
@@ -60,21 +123,39 @@ const brandColors = {
   HL: 'bg-pink-100 text-pink-800'
 }
 
+// Helper function to get salesperson name
+function getSalespersonName(ownerCode?: string): string {
+  if (!ownerCode) return 'Not assigned'
+  const salesperson = salespersonIds.find(s => s.value === ownerCode)
+  return salesperson ? salesperson.label : ownerCode
+}
+
 export default async function LeadDetailPage({ params }: { params: { id: string } }) {
+  console.log('LeadDetailPage rendering for ID:', params.id)
+  
   const lead = await getLead(params.id)
+  
+  console.log('Lead data in component:', lead)
 
   if (!lead) {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
         <div className="text-center">
           <h1 className="text-2xl font-bold text-gray-900 mb-4">Lead Not Found</h1>
-          <p className="text-gray-600 mb-4">The lead with ID &quot;{params.id}&quot; doesn&apos;t exist.</p>
-          <Button asChild>
-            <Link href="/leads">
-              <ArrowLeft className="h-4 w-4 mr-2" />
-              Back to Leads
-            </Link>
-          </Button>
+          <p className="text-gray-600 mb-4">The lead with ID &quot;{params.id}&quot; doesn&apos;t exist or could not be loaded.</p>
+          <p className="text-sm text-gray-500 mb-4">This might be due to a server error or the lead being deleted.</p>
+          <div className="space-y-2">
+            <Button asChild>
+              <Link href="/leads">
+                <ArrowLeft className="h-4 w-4 mr-2" />
+                Back to Leads
+              </Link>
+            </Button>
+            <div className="text-xs text-gray-400">
+              <p>If this lead should exist, try refreshing the page.</p>
+              <p>Server time: {new Date().toLocaleString()}</p>
+            </div>
+          </div>
         </div>
       </div>
     )
@@ -120,33 +201,46 @@ export default async function LeadDetailPage({ params }: { params: { id: string 
             {/* Contact Information */}
             <Card>
               <CardHeader>
-                <CardTitle>Contact Information</CardTitle>
+                <CardTitle className="flex items-center gap-2">
+                  <User className="h-5 w-5" />
+                  Contact Information
+                </CardTitle>
                 <CardDescription>
                   Primary contact details for this lead
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div>
-                    <label className="text-sm font-medium text-gray-500">Email</label>
-                    <p className="text-sm text-gray-900">{lead.email}</p>
+                  <div className="flex items-start gap-3">
+                    <Mail className="h-4 w-4 text-gray-400 mt-1" />
+                    <div>
+                      <label className="text-sm font-medium text-gray-500">Email</label>
+                      <p className="text-sm text-gray-900">{lead.email}</p>
+                    </div>
+                  </div>
+                  <div className="flex items-start gap-3">
+                    <Phone className="h-4 w-4 text-gray-400 mt-1" />
+                    <div>
+                      <label className="text-sm font-medium text-gray-500">Phone</label>
+                      <p className="text-sm text-gray-900">{lead.phone || 'Not provided'}</p>
+                    </div>
                   </div>
                   <div>
-                    <label className="text-sm font-medium text-gray-500">Phone</label>
-                    <p className="text-sm text-gray-900">{lead.phone}</p>
+                    <label className="text-sm font-medium text-gray-500">Job Title</label>
+                    <p className="text-sm text-gray-900">{lead.jobTitle || 'Not specified'}</p>
                   </div>
                   <div>
-                    <label className="text-sm font-medium text-gray-500">Role</label>
-                    <p className="text-sm text-gray-900">{lead.contactRole}</p>
+                    <label className="text-sm font-medium text-gray-500">Contact Role</label>
+                    <p className="text-sm text-gray-900">{lead.contactRole || 'Not specified'}</p>
                   </div>
-                  <div>
+                </div>
+                <div className="flex items-start gap-3">
+                  <MapPin className="h-4 w-4 text-gray-400 mt-1" />
+                  <div className="flex-1">
                     <label className="text-sm font-medium text-gray-500">Address</label>
                     <p className="text-sm text-gray-900">{lead.address || 'Not specified'}</p>
-                  </div>
-                  <div>
-                    <label className="text-sm font-medium text-gray-500">Location</label>
-                    <p className="text-sm text-gray-900">
-                      {[lead.city, lead.state, lead.zipCode, lead.country].filter(Boolean).join(', ') || 'Not specified'}
+                    <p className="text-sm text-gray-900 mt-1">
+                      {[lead.city, lead.state, lead.zipCode, lead.country].filter(Boolean).join(', ') || 'Location not specified'}
                     </p>
                   </div>
                 </div>
@@ -156,7 +250,10 @@ export default async function LeadDetailPage({ params }: { params: { id: string 
             {/* Company Information */}
             <Card>
               <CardHeader>
-                <CardTitle>Company Information</CardTitle>
+                <CardTitle className="flex items-center gap-2">
+                  <Building className="h-5 w-5" />
+                  Company Information
+                </CardTitle>
                 <CardDescription>
                   Details about the lead&apos;s organization
                 </CardDescription>
@@ -165,30 +262,76 @@ export default async function LeadDetailPage({ params }: { params: { id: string 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
                     <label className="text-sm font-medium text-gray-500">Company</label>
-                    <p className="text-sm text-gray-900">{lead.company}</p>
+                    <p className="text-sm text-gray-900">{lead.company || 'Not specified'}</p>
                   </div>
                   <div>
                     <label className="text-sm font-medium text-gray-500">Market Segment</label>
-                    <p className="text-sm text-gray-900">{lead.marketSegment}</p>
+                    <p className="text-sm text-gray-900">{lead.marketSegment || 'Not specified'}</p>
                   </div>
                   <div>
                     <label className="text-sm font-medium text-gray-500">Data Source</label>
-                    <p className="text-sm text-gray-900">{lead.dataSource}</p>
+                    <p className="text-sm text-gray-900">{lead.dataSource || 'Not specified'}</p>
                   </div>
                   <div>
                     <label className="text-sm font-medium text-gray-500">Brand</label>
-                    <Badge className={brandColors[lead.brand as keyof typeof brandColors]}>
-                      {lead.brand}
-                    </Badge>
+                    <div className="mt-1">
+                      <Badge className={brandColors[lead.brand as keyof typeof brandColors]}>
+                        {lead.brand}
+                      </Badge>
+                    </div>
                   </div>
                 </div>
+              </CardContent>
+            </Card>
+
+            {/* Assignment Information */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Users className="h-5 w-5" />
+                  Assignment Information
+                </CardTitle>
+                <CardDescription>
+                  Lead assignment and salesperson details
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="text-sm font-medium text-gray-500">Assigned To</label>
+                    <p className="text-sm text-gray-900 font-medium">{lead.assignedTo || 'Not assigned'}</p>
+                  </div>
+                  <div>
+                    <label className="text-sm font-medium text-gray-500">Salesperson ID</label>
+                    <p className="text-sm text-gray-900">{getSalespersonName(lead.ownerCode)}</p>
+                  </div>
+                </div>
+                {lead.duplicateConfidence !== undefined && (
+                  <div>
+                    <label className="text-sm font-medium text-gray-500">Duplicate Confidence</label>
+                    <div className="mt-1">
+                      <div className="text-sm text-gray-900">
+                        {Math.round(lead.duplicateConfidence * 100)}%
+                      </div>
+                      <div className="w-full bg-gray-200 rounded-full h-2 mt-1">
+                        <div 
+                          className="bg-orange-500 h-2 rounded-full" 
+                          style={{ width: `${lead.duplicateConfidence * 100}%` }}
+                        ></div>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </CardContent>
             </Card>
 
             {/* Product Interest */}
             <Card>
               <CardHeader>
-                <CardTitle>Product Interest</CardTitle>
+                <CardTitle className="flex items-center gap-2">
+                  <Target className="h-5 w-5" />
+                  Product Interest
+                </CardTitle>
                 <CardDescription>
                   What products or services this lead is interested in
                 </CardDescription>
@@ -217,7 +360,10 @@ export default async function LeadDetailPage({ params }: { params: { id: string 
             {/* Status & Score */}
             <Card>
               <CardHeader>
-                <CardTitle>Status & Score</CardTitle>
+                <CardTitle className="flex items-center gap-2">
+                  <Target className="h-5 w-5" />
+                  Status & Score
+                </CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
                 <div>
@@ -240,13 +386,24 @@ export default async function LeadDetailPage({ params }: { params: { id: string 
                     </div>
                   </div>
                 </div>
+                <div>
+                  <label className="text-sm font-medium text-gray-500">Brand</label>
+                  <div className="mt-1">
+                    <Badge className={brandColors[lead.brand as keyof typeof brandColors]}>
+                      {lead.brand}
+                    </Badge>
+                  </div>
+                </div>
               </CardContent>
             </Card>
 
             {/* Timeline */}
             <Card>
               <CardHeader>
-                <CardTitle>Timeline</CardTitle>
+                <CardTitle className="flex items-center gap-2">
+                  <Calendar className="h-5 w-5" />
+                  Timeline
+                </CardTitle>
                 <CardDescription>
                   Key dates and events
                 </CardDescription>
@@ -268,6 +425,23 @@ export default async function LeadDetailPage({ params }: { params: { id: string 
                       </p>
                     </div>
                   </div>
+                  {lead.updatedAt && lead.updatedAt !== lead.createdAt && (
+                    <div className="flex items-start space-x-3">
+                      <div className="flex-shrink-0 w-2 h-2 bg-green-600 rounded-full mt-2"></div>
+                      <div>
+                        <p className="text-sm font-medium text-gray-900">Last Updated</p>
+                        <p className="text-xs text-gray-500">
+                          {new Date(lead.updatedAt).toLocaleDateString('en-US', {
+                            year: 'numeric',
+                            month: 'long',
+                            day: 'numeric',
+                            hour: '2-digit',
+                            minute: '2-digit'
+                          })}
+                        </p>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </CardContent>
             </Card>
@@ -283,7 +457,13 @@ export default async function LeadDetailPage({ params }: { params: { id: string 
               <CardContent className="space-y-2">
                 <Button className="w-full" asChild>
                   <Link href={`/leads/${lead.id}/convert`}>
-                    Convert
+                    Convert Lead
+                  </Link>
+                </Button>
+                <Button variant="outline" className="w-full" asChild>
+                  <Link href={`/leads/${lead.id}/edit`}>
+                    <Edit className="h-4 w-4 mr-2" />
+                    Edit Lead
                   </Link>
                 </Button>
                 <Button variant="outline" className="w-full">

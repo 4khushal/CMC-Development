@@ -1,0 +1,27 @@
+{
+  "name": "Test Account with Customer ID",
+  "type": "CUSTOMER",
+  "email": "test@customerid.com",
+  "phone": "555-999-8888",
+  "website": "https://testcustomer.com",
+  "billingAddress": {
+    "street": "123 Customer Street",
+    "city": "Customer City",
+    "state": "CA",
+    "zipCode": "90210",
+    "country": "US"
+  },
+  "shippingAddress": {
+    "street": "123 Customer Street",
+    "city": "Customer City", 
+    "state": "CA",
+    "zipCode": "90210",
+    "country": "US"
+  },
+  "industry": "Technology",
+  "annualRevenue": 1000000,
+  "employeeCount": 50,
+  "description": "Test account for Customer ID verification",
+  "taxZone": "AVALARA",
+  "taxRegistrationId": "CUST123"
+}

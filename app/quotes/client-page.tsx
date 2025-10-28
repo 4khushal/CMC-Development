@@ -1,12 +1,15 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useCallback, memo, useEffect } from 'react'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Plus, FileText, DollarSign, Calendar, Mail, Download, Import, Trash2, Edit } from 'lucide-react'
+import { Input } from '@/components/ui/input'
+import { Plus, FileText, DollarSign, Calendar, Mail, Download, Import, Trash2, Edit, Search, RefreshCw, Eye } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import { useAlertModals } from '@/lib/alert-utils'
 
 interface Quote {
   id: string
@@ -17,6 +20,7 @@ interface Quote {
   syncStatus: string
   lastSyncError?: string
   acumaticaSyncError?: string
+  acumaticaQuoteId?: string
   createdAt: string
   description?: string
   accountId?: string
@@ -44,6 +48,18 @@ interface Quote {
     unitPrice: number
     lineTotal: number
   }>
+  Opportunity?: {
+    id: string
+    name: string
+    stage: string
+    amount: number
+    Account?: {
+      id: string
+      name: string
+      type: string
+      customerIdAcu?: string
+    }
+  }
 }
 
 const statusColors = {
@@ -62,72 +78,142 @@ const syncStatusColors = {
   NOT_SYNCED: 'bg-gray-100 text-gray-800'
 }
 
-export default function QuotesClientPage() {
-  const router = useRouter()
-  const [quotes, setQuotes] = useState<Quote[]>([])
-  const [loading, setLoading] = useState(true)
-  const [deleting, setDeleting] = useState<string | null>(null)
-
-  // Fetch quotes from Supabase
-  const fetchQuotes = async () => {
-    try {
-      setLoading(true)
-      console.log('Fetching quotes from /api/quotes-supabase...')
-      const response = await fetch('/api/quotes-supabase')
-      console.log('Response status:', response.status)
-      
-      if (response.ok) {
-        const data = await response.json()
-        console.log('Quotes data received:', data)
-        console.log('Number of quotes:', data.quotes?.length || 0)
-        setQuotes(data.quotes || [])
-      } else {
-        console.error('Failed to fetch quotes, status:', response.status)
-        const errorText = await response.text()
-        console.error('Error response:', errorText)
-      }
-    } catch (error) {
-      console.error('Error fetching quotes:', error)
-    } finally {
-      setLoading(false)
-    }
+// Optimized fetch function for quotes
+const fetchQuotes = async (): Promise<Quote[]> => {
+  console.log('Fetching quotes from both sources...')
+  
+  // Try both APIs to ensure we get quotes from all sources
+  const [mockResponse, supabaseResponse] = await Promise.allSettled([
+    fetch('/api/quotes'),
+    fetch('/api/quotes-supabase')
+  ])
+  
+  let allQuotes: Quote[] = []
+  
+  // Process mock quotes response
+  if (mockResponse.status === 'fulfilled' && mockResponse.value.ok) {
+    const mockData = await mockResponse.value.json()
+    allQuotes = [...allQuotes, ...(mockData.quotes || [])]
+    console.log('Mock quotes loaded:', mockData.quotes?.length || 0)
   }
+  
+  // Process Supabase quotes response
+  if (supabaseResponse.status === 'fulfilled' && supabaseResponse.value.ok) {
+    const supabaseData = await supabaseResponse.value.json()
+    allQuotes = [...allQuotes, ...(supabaseData.quotes || [])]
+    console.log('Supabase quotes loaded:', supabaseData.quotes?.length || 0)
+  }
+  
+  // Remove duplicates based on ID
+  const uniqueQuotes = allQuotes.filter((quote, index, self) => 
+    index === self.findIndex(q => q.id === quote.id)
+  )
+  
+  console.log('Total unique quotes:', uniqueQuotes.length)
+  return uniqueQuotes
+}
 
-  // Delete quote
-  const deleteQuote = async (quoteId: string) => {
-    if (!confirm('Are you sure you want to delete this quote? This action cannot be undone.')) {
-      return
+const QuotesClientPage = memo(function QuotesClientPage() {
+  const router = useRouter()
+  const queryClient = useQueryClient()
+  const [searchTerm, setSearchTerm] = useState('')
+  const [filteredQuotes, setFilteredQuotes] = useState<Quote[]>([])
+  const { showErrorAlert, showSuccessAlert } = useAlertModals()
+
+  // Use React Query for data fetching
+  const { data: quotes = [], isLoading: loading, error, refetch } = useQuery({
+    queryKey: ['quotes'],
+    queryFn: fetchQuotes,
+    staleTime: 2 * 60 * 1000, // 2 minutes
+    gcTime: 5 * 60 * 1000, // 5 minutes
+  })
+
+  // Filter quotes based on search term
+  useEffect(() => {
+    if (!searchTerm.trim()) {
+      setFilteredQuotes(quotes)
+    } else {
+      const filtered = quotes.filter(quote => 
+        quote.number.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        quote.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        quote.description?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        quote.billTo?.company?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        quote.billTo?.contact?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        quote.shipTo?.company?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        quote.shipTo?.contact?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        quote.status.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        quote.syncStatus.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        quote.acumaticaQuoteId?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        quote.Opportunity?.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        quote.Opportunity?.Account?.name?.toLowerCase().includes(searchTerm.toLowerCase())
+      )
+      setFilteredQuotes(filtered)
     }
+  }, [quotes, searchTerm])
 
-    try {
-      setDeleting(quoteId)
+  // Delete quote mutation
+  const deleteQuoteMutation = useMutation({
+    mutationFn: async (quoteId: string) => {
       const response = await fetch(`/api/quotes-supabase/${quoteId}`, {
         method: 'DELETE'
       })
-
-      if (response.ok) {
-        const result = await response.json()
-        console.log('Quote deleted successfully:', result)
-        // Remove quote from local state
-        setQuotes(quotes.filter(quote => quote.id !== quoteId))
-        // Show success message (you could add a toast notification here)
-        alert('Quote deleted successfully!')
-      } else {
+      if (!response.ok) {
         const errorData = await response.json()
-        console.error('Failed to delete quote:', errorData)
-        alert(`Failed to delete quote: ${errorData.error || 'Unknown error'}`)
+        throw new Error(errorData.error || 'Failed to delete quote')
       }
-    } catch (error) {
+      return quoteId
+    },
+    onSuccess: (quoteId) => {
+      // Invalidate and refetch quotes
+      queryClient.invalidateQueries({ queryKey: ['quotes'] })
+      console.log('Quote deleted successfully')
+      showSuccessAlert('Quote deleted successfully!')
+    },
+    onError: (error) => {
       console.error('Error deleting quote:', error)
-      alert('Error deleting quote. Please try again.')
-    } finally {
-      setDeleting(null)
+      showErrorAlert('Failed to delete quote: ' + (error instanceof Error ? error.message : 'Unknown error'))
     }
-  }
+  })
 
-  useEffect(() => {
-    fetchQuotes()
-  }, [])
+  const deleteQuote = useCallback(async (quoteId: string) => {
+    if (!confirm('Are you sure you want to delete this quote? This action cannot be undone.')) {
+      return
+    }
+    deleteQuoteMutation.mutate(quoteId)
+  }, [deleteQuoteMutation])
+
+  // Sync quote mutation
+  const syncQuoteMutation = useMutation({
+    mutationFn: async (quoteId: string) => {
+      const response = await fetch('/api/quotes-supabase/manual-sync', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ quoteId }),
+      })
+      if (!response.ok) {
+        const errorData = await response.json()
+        throw new Error(errorData.error || 'Failed to sync quote')
+      }
+      return response.json()
+    },
+    onSuccess: (result) => {
+      // Invalidate and refetch quotes
+      queryClient.invalidateQueries({ queryKey: ['quotes'] })
+      console.log('Quote synced successfully:', result)
+      showSuccessAlert(`Quote synced successfully! Acumatica ID: ${result.acumaticaQuoteId}`)
+    },
+    onError: (error) => {
+      console.error('Error syncing quote:', error)
+      showErrorAlert('Failed to sync quote: ' + (error instanceof Error ? error.message : 'Unknown error'))
+    }
+  })
+
+  const syncQuote = useCallback(async (quoteId: string) => {
+    console.log(`Syncing quote: ${quoteId}`)
+    syncQuoteMutation.mutate(quoteId)
+  }, [syncQuoteMutation])
 
   // Debug logging
   console.log('Component render - loading:', loading, 'quotes count:', quotes.length)
@@ -151,20 +237,12 @@ export default function QuotesClientPage() {
           <div className="flex justify-between items-center">
             <div>
               <h1 className="text-3xl font-bold text-gray-900">Quotes</h1>
-              <p className="text-gray-600">Manage and track your sales quotes</p>
+              <p className="text-gray-600">Manage your sales quotes and proposals</p>
             </div>
             <div className="flex space-x-2">
-              <Button variant="outline" asChild>
-                <Link href="/quotes/import">
-                  <Import className="h-4 w-4 mr-2" />
-                  Import from Acumatica
-                </Link>
-              </Button>
-              <Button variant="outline" asChild>
-                <Link href="/quotes/create-acumatica">
-                  <Plus className="h-4 w-4 mr-2" />
-                  Create in Acumatica
-                </Link>
+              <Button variant="outline" onClick={() => refetch()} disabled={loading}>
+                <RefreshCw className={`h-4 w-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
+                Refresh
               </Button>
               <Button asChild>
                 <Link href="/quotes/new">
@@ -175,6 +253,27 @@ export default function QuotesClientPage() {
             </div>
           </div>
         </div>
+
+        {/* Search Bar */}
+        <Card className="mb-6">
+          <CardContent className="pt-6">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
+              <Input
+                type="text"
+                placeholder="Search quotes by number, name, company, status, Acumatica ID..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="pl-10"
+              />
+            </div>
+            {searchTerm && (
+              <p className="text-sm text-gray-500 mt-2">
+                Showing {filteredQuotes.length} of {quotes.length} quotes
+              </p>
+            )}
+          </CardContent>
+        </Card>
 
         {/* Summary Stats */}
         <Card className="mb-6">
@@ -202,164 +301,179 @@ export default function QuotesClientPage() {
               </div>
               <div className="text-center p-4 border rounded-lg">
                 <div className="text-2xl font-bold text-purple-600">
-                  ${quotes.reduce((sum, q) => sum + q.amount, 0).toLocaleString()}
+                  {quotes.filter(q => q.syncStatus === 'SUCCESS').length}
                 </div>
-                <div className="text-sm text-gray-500">Total Value</div>
+                <div className="text-sm text-gray-500">Synced</div>
               </div>
             </div>
           </CardContent>
         </Card>
 
-        {/* Quotes Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {quotes.map((quote) => (
-            <Card key={quote.id} className="hover:shadow-lg transition-shadow">
-              <CardHeader>
-                <div className="flex items-start justify-between">
-                  <div>
-                    <CardTitle className="text-lg">{quote.number}</CardTitle>
-                    <CardDescription className="mt-1">
-                      {quote.description || quote.billTo?.company || 'No description'}
-                    </CardDescription>
-                  </div>
-                  <div className="flex flex-col space-y-2">
-                    <Badge className={statusColors[quote.status as keyof typeof statusColors]}>
-                      {quote.status}
-                    </Badge>
-                    <Badge className={syncStatusColors[quote.syncStatus as keyof typeof syncStatusColors]}>
-                      {quote.syncStatus.replace('_', ' ')}
-                    </Badge>
-                  </div>
-                </div>
-              </CardHeader>
-              
-              <CardContent>
-                <div className="space-y-4">
-                  {/* Contact */}
-                  <div>
-                    <p className="text-sm font-medium text-gray-700 mb-1">Contact</p>
-                    <p className="text-sm text-gray-600">{quote.billTo?.contact || 'N/A'}</p>
-                  </div>
+        {/* Quotes Table */}
+        <Card>
+          <CardContent className="p-0">
+            <div className="overflow-x-auto">
+              <table className="w-full table-auto">
+                <thead className="bg-gray-50 border-b">
+                  <tr>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Quote Number
+                    </th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Description
+                    </th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Bill To
+                    </th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Amount
+                    </th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Status
+                    </th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Sync Status
+                    </th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Expires
+                    </th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Actions
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="bg-white divide-y divide-gray-200">
+                  {filteredQuotes.map((quote) => (
+                    <tr key={quote.id} className="hover:bg-gray-50">
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <div className="text-sm font-medium text-gray-900">{quote.number}</div>
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="text-sm text-gray-900 max-w-xs truncate">
+                          {quote.description || 'No description'}
+                        </div>
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="text-sm text-gray-900">{quote.billTo?.company || 'N/A'}</div>
+                        <div className="text-xs text-gray-500">{quote.billTo?.contact || 'N/A'}</div>
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <div className="text-sm font-medium text-gray-900">
+                          ${(quote.amount || 0).toLocaleString()}
+                        </div>
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <Badge className={statusColors[quote.status as keyof typeof statusColors]}>
+                          {quote.status}
+                        </Badge>
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <div className="flex items-center space-x-2">
+                          <Badge className={syncStatusColors[quote.syncStatus as keyof typeof syncStatusColors]}>
+                            {quote.syncStatus.replace('_', ' ')}
+                          </Badge>
+                          {quote.acumaticaQuoteId && (
+                            <span className="text-xs text-gray-500">
+                              ID: {quote.acumaticaQuoteId}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <div className="text-sm text-gray-900">
+                          {quote.expirationDate ? new Date(quote.expirationDate).toLocaleDateString() : 'N/A'}
+                        </div>
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                        <div className="flex space-x-2">
+                          <Button asChild size="sm" variant="outline">
+                            <Link href={`/quotes/${quote.id}`}>
+                              <Eye className="h-4 w-4 mr-1" />
+                              View
+                            </Link>
+                          </Button>
+                          <Button asChild size="sm" variant="outline">
+                            <Link href={`/quotes/${quote.id}/edit`}>
+                              <Edit className="h-4 w-4 mr-1" />
+                              Edit
+                            </Link>
+                          </Button>
+                          {quote.syncStatus !== 'SUCCESS' && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => syncQuote(quote.id)}
+                              disabled={syncQuoteMutation.isPending}
+                            >
+                              {syncQuoteMutation.isPending ? (
+                                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-gray-600"></div>
+                              ) : (
+                                <RefreshCw className="h-4 w-4" />
+                              )}
+                            </Button>
+                          )}
+                          <Button 
+                            variant="destructive" 
+                            size="sm"
+                            onClick={() => deleteQuote(quote.id)}
+                            disabled={deleteQuoteMutation.isPending}
+                          >
+                            {deleteQuoteMutation.isPending ? (
+                              <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
+                            ) : (
+                              <Trash2 className="h-4 w-4" />
+                            )}
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </CardContent>
+        </Card>
 
-                  {/* Amount */}
-                  <div className="flex items-center">
-                    <DollarSign className="h-4 w-4 text-gray-400 mr-2" />
-                    <span className="text-xl font-semibold">
-                      ${(quote.amount || 0).toLocaleString()}
-                    </span>
-                  </div>
-
-                  {/* Valid Until */}
-                  {quote.expirationDate && (
-                    <div className="flex items-center">
-                      <Calendar className="h-4 w-4 text-gray-400 mr-2" />
-                      <span className="text-sm text-gray-600">
-                        Valid until {new Date(quote.expirationDate).toLocaleDateString()}
-                      </span>
-                    </div>
-                  )}
-
-                  {/* Lines Count */}
-                  <div className="flex items-center">
-                    <FileText className="h-4 w-4 text-gray-400 mr-2" />
-                    <span className="text-sm text-gray-600">
-                      {(quote.lineItems?.length || quote.QuoteLine?.length || 0)} line{(quote.lineItems?.length || quote.QuoteLine?.length || 0) !== 1 ? 's' : ''}
-                    </span>
-                  </div>
-
-                  {/* Sync Error */}
-                  {(quote.lastSyncError || quote.acumaticaSyncError) && (
-                    <div className="p-2 bg-red-50 border border-red-200 rounded text-sm text-red-700">
-                      <strong>Sync Error:</strong> {quote.lastSyncError || quote.acumaticaSyncError}
-                    </div>
-                  )}
-
-                  {/* Actions */}
-                  <div className="pt-4 border-t">
-                    <div className="grid grid-cols-2 gap-2">
-                      <Button variant="outline" size="sm" asChild>
-                        <Link href={`/quotes/${quote.id}`}>
-                          <FileText className="h-4 w-4 mr-2" />
-                          View
-                        </Link>
-                      </Button>
-                      <Button variant="outline" size="sm" asChild>
-                        <Link href={`/quotes/${quote.id}/edit`}>
-                          <Edit className="h-4 w-4 mr-2" />
-                          Edit
-                        </Link>
-                      </Button>
-                    </div>
-                    
-                    <div className="grid grid-cols-2 gap-2 mt-2">
-                      <Button 
-                        variant="outline" 
-                        size="sm" 
-                        disabled={quote.status === 'DRAFT'}
-                      >
-                        <Mail className="h-4 w-4 mr-2" />
-                        Email
-                      </Button>
-                      <Button 
-                        variant="outline" 
-                        size="sm" 
-                        disabled={quote.syncStatus === 'SUCCESS'}
-                      >
-                        <Download className="h-4 w-4 mr-2" />
-                        Sync
-                      </Button>
-                    </div>
-
-                    {/* Delete Button */}
-                    <div className="mt-2">
-                      <Button 
-                        variant="destructive" 
-                        size="sm" 
-                        className="w-full"
-                        onClick={() => deleteQuote(quote.id)}
-                        disabled={deleting === quote.id}
-                      >
-                        {deleting === quote.id ? (
-                          <>
-                            <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
-                            Deleting...
-                          </>
-                        ) : (
-                          <>
-                            <Trash2 className="h-4 w-4 mr-2" />
-                            Delete
-                          </>
-                        )}
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-
-        {quotes.length === 0 && (
+        {filteredQuotes.length === 0 && !loading && (
           <Card>
             <CardContent className="text-center py-12">
-              <FileText className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-              <h3 className="text-lg font-medium text-gray-900 mb-2">No quotes found</h3>
-              <p className="text-gray-500 mb-4">
-                Get started by creating your first quote or importing from Acumatica.
-              </p>
-              <div className="text-xs text-gray-400 mb-4">
-                Debug: Loading={loading.toString()}, Quotes count={quotes.length}
-              </div>
-              <Button asChild>
-                <Link href="/quotes/new">
-                  <Plus className="h-4 w-4 mr-2" />
-                  Create New Quote
-                </Link>
-              </Button>
+              {quotes.length === 0 ? (
+                <>
+                  <FileText className="h-12 w-12 text-gray-400 mx-auto mb-4" />
+                  <h3 className="text-lg font-medium text-gray-900 mb-2">No quotes found</h3>
+                  <p className="text-gray-500 mb-4">
+                    Get started by creating your first quote or importing from Acumatica.
+                  </p>
+                  <div className="flex justify-center space-x-4">
+                    <Button asChild>
+                      <Link href="/quotes/new">
+                        <Plus className="h-4 w-4 mr-2" />
+                        New Quote
+                      </Link>
+                    </Button>
+                    <Button variant="outline" asChild>
+                      <Link href="/quotes/import">
+                        <Import className="h-4 w-4 mr-2" />
+                        Import from Acumatica
+                      </Link>
+                    </Button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <Search className="h-12 w-12 text-gray-400 mx-auto mb-4" />
+                  <h3 className="text-lg font-medium text-gray-900 mb-2">No quotes found</h3>
+                  <p className="text-gray-500 mb-4">
+                    No quotes match your search for "{searchTerm}".
+                  </p>
+                </>
+              )}
             </CardContent>
           </Card>
         )}
       </div>
     </div>
   )
-}
+})
+
+export default QuotesClientPage

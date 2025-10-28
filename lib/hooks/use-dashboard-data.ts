@@ -45,7 +45,9 @@ export function useDashboardData() {
   return useQuery({
     queryKey: ['dashboard-data'],
     queryFn: fetchDashboardData,
-    staleTime: 2 * 60 * 1000, // 2 minutes
-    gcTime: 5 * 60 * 1000, // 5 minutes
+    staleTime: 5 * 60 * 1000, // 5 minutes - increased for better performance
+    gcTime: 15 * 60 * 1000, // 15 minutes - increased for better caching
+    refetchInterval: 2 * 60 * 1000, // Auto-refresh every 2 minutes
+    refetchIntervalInBackground: false, // Don't refetch when tab is not active
   })
 }

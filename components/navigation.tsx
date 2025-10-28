@@ -4,6 +4,7 @@ import { useState, useEffect, memo, useCallback } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
+import { useAlertModals } from '@/lib/alert-utils'
 import { 
   Users, 
   Building2, 
@@ -15,111 +16,110 @@ import {
   LogOut,
   Menu,
   X,
-  ChevronDown,
-  User
+  User,
+  UserCheck
 } from 'lucide-react'
-import { createClient } from '@supabase/supabase-js'
-
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://ojaxkztfxsgrrcntackh.supabase.co',
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9qYXhrenRmeHNncnJjbnRhY2toIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTkzMzI2NDAsImV4cCI6MjA3NDkwODY0MH0.UM7nwcmMOLqaq4BYQVXRz0RC32uJ_77iNbmlyLlE_so'
-)
+import { useAuth } from '@/lib/auth-context'
 
 const navigation = [
   { name: 'Dashboard', href: '/', icon: BarChart3 },
   { name: 'Leads', href: '/leads', icon: Users },
   { name: 'Accounts', href: '/accounts', icon: Building2 },
+  { name: 'Contacts', href: '/contacts', icon: UserCheck },
   { name: 'Opportunities', href: '/opportunities', icon: Target },
   { name: 'Quotes', href: '/quotes', icon: FileText },
-  { name: 'Orders', href: '/orders', icon: ShoppingCart },
   { name: 'Products', href: '/products', icon: Package },
-  { name: 'Reports', href: '/reports', icon: BarChart3 },
 ]
 
 const Navigation = memo(function Navigation() {
-  const [user, setUser] = useState<any>(null)
-  const [loading, setLoading] = useState(true)
+  const { user, isLoading, logout } = useAuth()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
-  const [userMenuOpen, setUserMenuOpen] = useState(false)
   const pathname = usePathname()
   const router = useRouter()
 
-  useEffect(() => {
-    const getUser = async () => {
-      try {
-        const { data: { user } } = await supabase.auth.getUser()
-        setUser(user)
-      } catch (error) {
-        console.log('Auth not available:', error)
-        setUser(null)
-      } finally {
-        setLoading(false)
-      }
-    }
-
-    getUser()
-
-    try {
-      const { data: { subscription } } = supabase.auth.onAuthStateChange(
-        (event, session) => {
-          setUser(session?.user ?? null)
-          setLoading(false)
-        }
-      )
-
-      return () => subscription.unsubscribe()
-    } catch (error) {
-      console.log('Auth subscription not available:', error)
-      setLoading(false)
-    }
-  }, [])
-
-  // Close user menu when clicking outside
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (userMenuOpen) {
-        const target = event.target as Element
-        if (!target.closest('[data-user-menu]')) {
-          setUserMenuOpen(false)
-        }
-      }
-    }
-
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
-  }, [userMenuOpen])
+  // Debug logging for navigation
+  console.log('🧭 [NAVIGATION DEBUG]', {
+    pathname,
+    isLoading,
+    user: !!user,
+    mobileMenuOpen,
+    timestamp: new Date().toISOString()
+  })
 
   const handleSignOut = useCallback(async () => {
-    await supabase.auth.signOut()
+    await logout()
     router.push('/login')
-  }, [router])
+  }, [logout, router])
 
-  if (loading) {
-    return (
-      <div className="flex h-16 items-center justify-between px-4 sm:px-6 lg:px-8">
-        <div className="h-8 w-32 bg-gray-200 rounded animate-pulse" />
-        <div className="h-8 w-8 bg-gray-200 rounded animate-pulse" />
-      </div>
-    )
-  }
-
-  if (!user) {
+  if (isLoading) {
     return (
       <header className="bg-white shadow-sm border-b">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between items-center h-16">
-            <div>
-              <h1 className="text-2xl font-bold text-gray-900">Carlsbad Manufacturing CRM</h1>
-              <p className="text-sm text-gray-500">Production-ready CRM system</p>
+          <div className="flex items-center h-16">
+            <div className="flex-shrink-0">
+              <h1 className="text-lg font-bold text-gray-900">Carlsbad CRM</h1>
             </div>
-            <Button asChild>
-              <Link href="/login">Sign In</Link>
-            </Button>
+            <div className="flex-1 flex items-center justify-center px-2">
+              <nav className="flex items-center space-x-1 max-w-6xl">
+                {navigation.map((item) => {
+                  const isActive = pathname === item.href
+                  return (
+                    <Link
+                      key={item.name}
+                      href={item.href}
+                      onClick={() => {
+                        console.log('🖱️ [LOADING NAVIGATION CLICK]', {
+                          item: item.name,
+                          href: item.href,
+                          currentPath: pathname,
+                          timestamp: new Date().toISOString()
+                        })
+                      }}
+                      className={`inline-flex items-center px-2 py-1.5 border-b-2 text-sm font-medium whitespace-nowrap transition-colors duration-200 cursor-pointer ${
+                        isActive
+                          ? 'border-blue-500 text-gray-900 bg-blue-50'
+                          : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700 hover:bg-gray-50'
+                      }`}
+                      style={{ 
+                        pointerEvents: 'auto',
+                        zIndex: 10,
+                        position: 'relative'
+                      }}
+                    >
+                      <item.icon className="h-4 w-4 mr-1" />
+                      {item.name}
+                    </Link>
+                  )
+                })}
+              </nav>
+            </div>
+            <div className="flex-shrink-0 flex items-center space-x-3">
+              <div className="h-8 w-8 bg-gray-200 rounded animate-pulse" />
+            </div>
           </div>
         </div>
       </header>
     )
   }
+
+  // Allow navigation even without authentication for development
+  // if (!user) {
+  //   return (
+  //     <header className="bg-white shadow-sm border-b">
+  //       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+  //         <div className="flex justify-between items-center h-16">
+  //           <div>
+  //             <h1 className="text-2xl font-bold text-gray-900">Carlsbad Manufacturing CRM</h1>
+  //             <p className="text-sm text-gray-500">Production-ready CRM system</p>
+  //           </div>
+  //           <Button asChild>
+  //             <Link href="/login">Sign In</Link>
+  //           </Button>
+  //         </div>
+  //       </div>
+  //     </header>
+  //   )
+  // }
 
   return (
     <>
@@ -148,13 +148,22 @@ const Navigation = memo(function Navigation() {
                     <Link
                       key={item.name}
                       href={item.href}
-                      className={`group flex items-center px-2 py-2 text-base font-medium rounded-md ${
+                      onClick={() => {
+                        console.log('🖱️ [MOBILE NAVIGATION CLICK]', {
+                          item: item.name,
+                          href: item.href,
+                          currentPath: pathname,
+                          timestamp: new Date().toISOString()
+                        })
+                        setMobileMenuOpen(false)
+                      }}
+                      className={`group flex items-center px-3 py-2.5 text-base font-medium rounded-md transition-colors duration-200 ${
                         isActive
                           ? 'bg-gray-100 text-gray-900'
                           : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
                       }`}
                     >
-                      <item.icon className="mr-4 h-6 w-6 flex-shrink-0" />
+                      <item.icon className="mr-3 h-5 w-5 flex-shrink-0" />
                       {item.name}
                     </Link>
                   )
@@ -188,22 +197,52 @@ const Navigation = memo(function Navigation() {
             {/* Logo */}
             <div className="flex-shrink-0">
               <h1 className="text-lg font-bold text-gray-900">Carlsbad CRM</h1>
+              {/* Debug button */}
+              <button 
+                onClick={() => {
+                  console.log('🔧 [DEBUG BUTTON CLICKED]', {
+                    timestamp: new Date().toISOString(),
+                    pathname
+                  })
+                  showErrorAlert('Debug button clicked! Navigation should be working.')
+                }}
+                className="ml-2 px-2 py-1 text-xs bg-red-500 text-white rounded"
+              >
+                DEBUG
+              </button>
             </div>
             
-            {/* Navigation - with overflow handling */}
-            <div className="flex-1 flex items-center justify-center">
-              <nav className="hidden lg:flex lg:space-x-4 lg:max-w-4xl lg:overflow-x-auto">
+            {/* Navigation - single line layout */}
+            <div className="flex-1 flex items-center justify-center px-2">
+              <nav className="flex items-center space-x-1 max-w-6xl">
                 {navigation.map((item) => {
                   const isActive = pathname === item.href
                   return (
                     <Link
                       key={item.name}
                       href={item.href}
-                      className={`inline-flex items-center px-2 py-1 border-b-2 text-sm font-medium whitespace-nowrap flex-shrink-0 ${
+                      onClick={(e) => {
+                        console.log('🖱️ [NAVIGATION CLICK]', {
+                          item: item.name,
+                          href: item.href,
+                          currentPath: pathname,
+                          timestamp: new Date().toISOString(),
+                          event: e.type,
+                          target: e.target
+                        })
+                        // Prevent default to see if that's the issue
+                        // e.preventDefault()
+                      }}
+                      className={`inline-flex items-center px-2 py-1.5 border-b-2 text-sm font-medium whitespace-nowrap transition-colors duration-200 cursor-pointer ${
                         isActive
-                          ? 'border-blue-500 text-gray-900'
-                          : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'
+                          ? 'border-blue-500 text-gray-900 bg-blue-50'
+                          : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700 hover:bg-gray-50'
                       }`}
+                      style={{ 
+                        pointerEvents: 'auto',
+                        zIndex: 10,
+                        position: 'relative'
+                      }}
                     >
                       <item.icon className="h-4 w-4 mr-1" />
                       {item.name}
@@ -213,35 +252,25 @@ const Navigation = memo(function Navigation() {
               </nav>
             </div>
             
-            {/* User section - compact dropdown */}
-            <div className="flex-shrink-0 flex items-center">
-              <div className="hidden lg:block relative" data-user-menu>
+            {/* User section - username and sign out */}
+            <div className="flex-shrink-0 flex items-center space-x-3">
+              {/* Username */}
+              <div className="hidden lg:block">
+                <span className="text-sm font-medium text-gray-700 truncate max-w-32">
+                  {user?.name || user?.email || 'User'}
+                </span>
+              </div>
+              
+              {/* Sign out button with person icon */}
+              <div className="hidden lg:block">
                 <button
-                  onClick={() => setUserMenuOpen(!userMenuOpen)}
-                  className="flex items-center space-x-2 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-md transition-colors"
+                  onClick={handleSignOut}
+                  className="flex items-center space-x-1 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-md transition-colors"
+                  title="Sign out"
                 >
                   <User className="h-4 w-4" />
-                  <span className="truncate max-w-32">{user?.user_metadata?.name || user?.email || 'User'}</span>
-                  <ChevronDown className="h-3 w-3" />
+                  <span>Sign out</span>
                 </button>
-                
-                {userMenuOpen && (
-                  <div className="absolute right-0 mt-2 w-48 bg-white rounded-md shadow-lg border border-gray-200 z-50">
-                    <div className="py-1">
-                      <div className="px-4 py-2 text-sm text-gray-700 border-b border-gray-100">
-                        <div className="font-medium">Signed in as</div>
-                        <div className="text-gray-500 truncate">{user?.email}</div>
-                      </div>
-                      <button
-                        onClick={handleSignOut}
-                        className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 flex items-center"
-                      >
-                        <LogOut className="h-4 w-4 mr-2" />
-                        Sign out
-                      </button>
-                    </div>
-                  </div>
-                )}
               </div>
               
               <button

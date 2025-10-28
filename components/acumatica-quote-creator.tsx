@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Card } from '@/components/ui/card'
+import { useAlertModals } from '@/lib/alert-utils'
 
 interface InventoryItem {
   inventoryId: string
@@ -29,6 +30,7 @@ export default function AcumaticaQuoteCreator() {
   ])
   const [isCreating, setIsCreating] = useState(false)
   const [result, setResult] = useState<any>(null)
+  const { showErrorAlert, showSuccessAlert } = useAlertModals()
 
   const addInventoryItem = () => {
     setInventoryItems([...inventoryItems, {
@@ -53,12 +55,12 @@ export default function AcumaticaQuoteCreator() {
 
   const createQuote = async () => {
     if (!quoteNumber.trim()) {
-      alert('Please enter a quote number')
+      showErrorAlert('Please enter a quote number')
       return
     }
 
     if (inventoryItems.length === 0) {
-      alert('Please add at least one inventory item')
+      showErrorAlert('Please add at least one inventory item')
       return
     }
 

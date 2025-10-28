@@ -1,6 +1,4 @@
-import { PrismaClient } from '@prisma/client'
-
-const prisma = new PrismaClient()
+import { supabase } from './supabase'
 
 export interface LogContext {
   relatedType?: string
@@ -14,28 +12,16 @@ export interface LogContext {
 
 export class Logger {
   async error(context: LogContext): Promise<void> {
-    try {
-      await prisma.errorLog.create({
-        data: {
-          relatedType: context.relatedType,
-          relatedId: context.relatedId,
-          stage: context.stage,
-          userFriendly: context.userFriendly,
-          raw: context.raw,
-          retryable: context.retryable || false,
-          payload: context.payload
-        }
-      })
-    } catch (error) {
-      console.error('Failed to log error to database:', error)
-    }
+    // Temporarily disable Supabase logging to avoid ErrorLog table issues
+    // TODO: Re-enable once ErrorLog table is created in Supabase
     
-    // Also log to console for development
+    // Log to console for development
     console.error(`[${context.stage}] ${context.userFriendly}`, {
       relatedType: context.relatedType,
       relatedId: context.relatedId,
       retryable: context.retryable,
-      payload: context.payload
+      payload: context.payload,
+      raw: context.raw
     })
   }
 

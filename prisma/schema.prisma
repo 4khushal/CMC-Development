@@ -125,6 +125,7 @@ model Lead {
   status                LeadStatus    @default(NEW)
   qualificationNotes    String?
   duplicateConfidence   Float         @default(0)
+  ownerCode             String?       @map("owner_code")
   convertedAccountId    String?
   convertedContactId    String?
   convertedOpportunityId String?
@@ -141,6 +142,7 @@ model Lead {
   @@index([phone])
   @@index([brand])
   @@index([status])
+  @@index([ownerCode])
   @@index([createdAt])
 }
 

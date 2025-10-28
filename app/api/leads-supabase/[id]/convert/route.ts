@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { supabase } from '@/lib/supabase'
+import { persistentMockStore } from '@/lib/persistent-mock-store'
 import { CustomerSyncService } from '@/lib/customer-sync'
 
 // Helper function to generate unique IDs
@@ -37,14 +37,10 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     }
 
     // Get the lead first
-    const { data: lead, error: leadError } = await supabase
-      .from('Lead')
-      .select('*')
-      .eq('id', leadId)
-      .single()
+    const lead = persistentMockStore.leads.getById(leadId)
 
-    if (leadError || !lead) {
-      console.error('Error fetching lead:', leadError)
+    if (!lead) {
+      console.error('Lead not found:', leadId)
       return NextResponse.json({ error: 'Lead not found' }, { status: 404 })
     }
 
@@ -72,7 +68,6 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     const accountData = {
       id: accountId,
       name: uniqueAccountName,
-      type: body.accountType || 'CUSTOMER',
       website: body.accountWebsite || null,
       email: lead.email,
       phone: lead.phone,
@@ -83,26 +78,26 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       country: lead.country || 'US',
       industry: body.industry || null,
       annualRevenue: body.annualRevenue || null,
-      employeeCount: body.employeeCount || null,
-      description: body.description || `Converted from lead: ${lead.firstName} ${lead.lastName}`,
-      taxZone: 'AVALARA',
-      taxRegistrationId: null,
-      primaryBrand: body.primaryBrand || lead.brand || null,
-      customerId: customerId,
+      employees: body.employeeCount || null,
+      status: 'ACTIVE',
+      owner: 'System',
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString()
     }
 
-    // Create contact data
+    // Create contact data with mapping from Lead to Contact
     const contactData = {
       id: contactId,
       firstName: lead.firstName,
       lastName: lead.lastName,
       email: lead.email,
       phone: lead.phone,
-      jobTitle: lead.jobTitle || 'Contact',
       accountId: accountId,
-      isPrimary: true,
+      accountName: uniqueAccountName,
+      jobTitle: lead.jobTitle || null,
+      department: 'N/A',
+      status: 'ACTIVE',
+      owner: 'System',
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString()
     }
@@ -111,131 +106,130 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     const opportunityData = {
       id: opportunityId,
       name: body.opportunityName || `Opportunity for ${lead.firstName} ${lead.lastName}`,
+      accountId: accountId,
+      accountName: uniqueAccountName,
       stage: body.opportunityStage || 'PROSPECTING',
       amount: body.opportunityAmount || 0,
-      closeDate: body.opportunityCloseDate || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(), // 30 days from now
       probability: body.opportunityProbability || 10,
+      closeDate: body.opportunityCloseDate || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(), // 30 days from now
+      owner: 'System',
       description: body.opportunityDescription || `Opportunity created from lead conversion`,
-      accountId: accountId,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString()
     }
 
-    // Create account in Supabase
-    const { data: account, error: accountError } = await supabase
-      .from('Account')
-      .insert([accountData])
-      .select()
-      .single()
-
-    if (accountError) {
-      console.error('Error creating account:', accountError)
+    // Create account using mock store
+    const account = persistentMockStore.accounts.add(accountData)
+    if (!account) {
+      console.error('Error creating account')
       return NextResponse.json({ error: 'Failed to create account' }, { status: 500 })
     }
 
-    // Create contact in Supabase
-    const { data: contact, error: contactError } = await supabase
-      .from('Contact')
-      .insert([contactData])
-      .select()
-      .single()
-
-    if (contactError) {
-      console.error('Error creating contact:', contactError)
+    // Create contact using mock store
+    const contact = persistentMockStore.contacts.add(contactData)
+    if (!contact) {
+      console.error('Error creating contact')
       // Rollback account creation
-      await supabase.from('Account').delete().eq('id', accountId)
+      persistentMockStore.accounts.delete(accountId)
       return NextResponse.json({ error: 'Failed to create contact' }, { status: 500 })
     }
 
-    // Create opportunity in Supabase
-    const { data: opportunity, error: opportunityError } = await supabase
-      .from('Opportunity')
-      .insert([opportunityData])
-      .select()
-      .single()
-
-    if (opportunityError) {
-      console.error('Error creating opportunity:', opportunityError)
+    // Create opportunity using mock store
+    const opportunity = persistentMockStore.opportunities.add(opportunityData)
+    if (!opportunity) {
+      console.error('Error creating opportunity')
       // Rollback account and contact creation
-      await supabase.from('Account').delete().eq('id', accountId)
-      await supabase.from('Contact').delete().eq('id', contactId)
+      persistentMockStore.accounts.delete(accountId)
+      persistentMockStore.contacts.delete(contactId)
       return NextResponse.json({ error: 'Failed to create opportunity' }, { status: 500 })
     }
 
-    // Sync account to Acumatica
+    // Sync account with Acumatica to get real customer ID
     let acumaticaResult = null
     let acumaticaError = null
 
     try {
-      console.log('Syncing account to Acumatica...', { accountId: account.id, customerId: account.customerId })
+      console.log('Syncing converted account to Acumatica...', { 
+        accountId: account.id, 
+        accountName: account.name 
+      })
 
       acumaticaResult = await CustomerSyncService.syncAccountToAcumatica(account)
 
-      if (acumaticaResult && acumaticaResult.customerId) {
-        console.log('Customer created successfully in Acumatica:', acumaticaResult.customerId)
+      if (acumaticaResult && acumaticaResult.success && acumaticaResult.customerId) {
+        console.log('Account synced successfully to Acumatica:', { 
+          accountId: account.id,
+          customerId: acumaticaResult.customerId
+        })
 
-        // Update account with Acumatica details
-        const { error: updateError } = await supabase
-          .from('Account')
-          .update({
-            acumaticaId: acumaticaResult.acumaticaId,
-            customerId: acumaticaResult.customerId, // Update with Acumatica Customer ID
-            acumaticaStatus: 'SYNCED',
-            acumaticaSyncAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString()
-          })
-          .eq('id', account.id)
-
-        if (updateError) {
-          console.error('Error updating account with Acumatica details:', updateError)
-        }
-      } else {
-        throw new Error('Failed to create customer in Acumatica - no CustomerID returned')
-      }
-
-    } catch (acumaticaErr) {
-      console.error('Error creating customer in Acumatica:', acumaticaErr)
-      acumaticaError = acumaticaErr instanceof Error ? acumaticaErr.message : 'Unknown Acumatica error'
-
-      // Update account with error status
-      await supabase
-        .from('Account')
-        .update({
-          acumaticaStatus: 'ERROR',
-          acumaticaSyncError: acumaticaError,
+        // Update account with real Acumatica customer ID
+        const updatedAccount = persistentMockStore.accounts.update(account.id, {
+          acumaticaStatus: 'SYNCED',
+          acumaticaSyncAt: new Date().toISOString(),
+          acumaticaId: acumaticaResult.acumaticaId,
+          customerId: acumaticaResult.customerId, // Real customer ID from Acumatica
+          acumaticaSyncError: null,
           updatedAt: new Date().toISOString()
         })
-        .eq('id', account.id)
-    }
 
-    // Update lead with conversion details
-    const { error: leadUpdateError } = await supabase
-      .from('Lead')
-      .update({
-        status: 'QUALIFIED',
-        convertedAt: new Date().toISOString(),
-        convertedToAccountId: accountId,
-        convertedToContactId: contactId,
-        convertedToOpportunityId: opportunityId,
+        if (updatedAccount) {
+          // Update the account object for response
+          account.acumaticaStatus = 'SYNCED'
+          account.acumaticaSyncAt = new Date().toISOString()
+          account.acumaticaId = acumaticaResult.acumaticaId
+          account.customerId = acumaticaResult.customerId
+          account.acumaticaSyncError = null
+        }
+      } else {
+        throw new Error('Acumatica sync failed - no customer ID returned')
+      }
+
+    } catch (syncError) {
+      acumaticaError = syncError instanceof Error ? syncError.message : 'Unknown Acumatica error'
+      console.error('Error syncing account to Acumatica:', syncError)
+
+      // Update account with error status
+      const updatedAccount = persistentMockStore.accounts.update(account.id, {
+        acumaticaStatus: 'ERROR',
+        acumaticaSyncError: acumaticaError,
         updatedAt: new Date().toISOString()
       })
-      .eq('id', leadId)
 
-    if (leadUpdateError) {
-      console.error('Error updating lead:', leadUpdateError)
+      if (updatedAccount) {
+        account.acumaticaStatus = 'ERROR'
+        account.acumaticaSyncError = acumaticaError
+      }
+    }
+
+    // Update lead with conversion details using mock store
+    const updatedLead = persistentMockStore.leads.update(leadId, {
+      status: 'QUALIFIED',
+      convertedAt: new Date().toISOString(),
+      convertedToAccountId: accountId,
+      convertedToContactId: contactId,
+      convertedToOpportunityId: opportunityId,
+      updatedAt: new Date().toISOString()
+    })
+
+    if (!updatedLead) {
+      console.error('Error updating lead:', leadId)
       // Don't fail the conversion for this error
     }
 
     // Return success response
     return NextResponse.json({
       success: true,
-      message: 'Lead converted successfully',
+      message: 'Lead converted successfully with Acumatica sync',
       data: {
         account: {
           id: account.id,
           name: account.name,
-          customerId: account.customerId,
-          acumaticaStatus: acumaticaResult ? 'SYNCED' : 'ERROR'
+          status: account.status,
+          customerId: account.customerId, // Real customer ID from Acumatica
+          acumaticaStatus: account.acumaticaStatus,
+          acumaticaId: account.acumaticaId,
+          acumaticaSyncAt: account.acumaticaSyncAt,
+          acumaticaSyncError: account.acumaticaSyncError
         },
         contact: {
           id: contact.id,
@@ -247,13 +241,14 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
           name: opportunity.name,
           stage: opportunity.stage,
           amount: opportunity.amount
-        },
-        acumatica: {
-          success: acumaticaResult && acumaticaResult.customerId,
-          error: acumaticaError,
-          customerId: acumaticaResult?.customerId || account.customerId,
-          acumaticaId: acumaticaResult?.acumaticaId
         }
+      },
+      acumatica: {
+        success: acumaticaResult?.success || false,
+        customerId: acumaticaResult?.customerId || null,
+        acumaticaId: acumaticaResult?.acumaticaId || null,
+        error: acumaticaError,
+        message: acumaticaResult?.message || (acumaticaError ? 'Acumatica sync failed' : 'Acumatica sync completed')
       }
     }, { status: 201 })
 

@@ -1,0 +1,8 @@
+{
+  "name": "Test Opportunity for Customer ID Quote",
+  "accountId": "acc-1760464906910-8572",
+  "stage": "PROSPECTING",
+  "amount": 50000,
+  "probability": 50,
+  "description": "Test opportunity for Customer ID quote sync testing"
+}

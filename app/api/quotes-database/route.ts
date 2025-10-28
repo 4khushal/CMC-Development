@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { PrismaClient } from '@prisma/client'
 import { acumaticaClient } from '@/lib/acumatica'
 import { logger } from '@/lib/logger'
+import { generateQuoteNumber } from '@/lib/quote-number-generator'
 
 const prisma = new PrismaClient()
 
@@ -136,13 +137,13 @@ export async function POST(req: NextRequest) {
 
     // Generate quote number
     const quoteCount = await prisma.quote.count()
-    const quoteNumber = `Q-2024-${String(quoteCount + 1).padStart(3, '0')}`
+    const quoteNumber = await generateQuoteNumber()
     
     // Create quote in database
     const newQuote = await prisma.quote.create({
       data: {
         number: quoteNumber,
-        name: body.quoteName,
+        name: body.quoteName || 'Unnamed Quote',
         status: 'DRAFT',
         amount: body.amount || 0,
         expirationDate: body.expirationDate ? new Date(body.expirationDate) : null,

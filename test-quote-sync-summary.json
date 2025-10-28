@@ -1,0 +1,17 @@
+{
+  "quoteName": "Quote Sync Test Summary",
+  "amount": 10000,
+  "description": "Testing quote sync with comprehensive logging",
+  "opportunityId": "opp-1760462704991-483",
+  "customerIdAcu": "1133943",
+  "lineItems": [
+    {
+      "productName": "Test Product",
+      "description": "Product for sync testing",
+      "quantity": 1,
+      "unitPrice": 10000,
+      "lineTotal": 10000,
+      "discountPct": 0
+    }
+  ]
+}

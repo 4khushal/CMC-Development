@@ -86,11 +86,15 @@ CREATE TABLE "Account" (
 -- Create Contact table
 CREATE TABLE "Contact" (
     "id" TEXT NOT NULL,
-    "accountId" TEXT NOT NULL,
+    "accountId" TEXT,
     "firstName" TEXT NOT NULL,
     "lastName" TEXT NOT NULL,
+    "title" TEXT,
     "email" TEXT,
     "phone" TEXT,
+    "address" TEXT,
+    "brand" "Brand",
+    "dataSource" "DataSource",
     "jobTitle" TEXT,
     "role" "ContactRole",
     "isPrimary" BOOLEAN NOT NULL DEFAULT false,
@@ -126,10 +130,15 @@ CREATE TABLE "Opportunity" (
 CREATE TABLE "Quote" (
     "id" TEXT NOT NULL,
     "opportunityId" TEXT NOT NULL,
+    "accountId" TEXT,
     "number" TEXT NOT NULL,
     "status" TEXT NOT NULL DEFAULT 'DRAFT',
     "amount" DECIMAL(65,30) NOT NULL DEFAULT 0,
+    "subTotal" DECIMAL(65,30) NOT NULL DEFAULT 0,
     "expirationDate" TIMESTAMP(3),
+    "date" TIMESTAMP(3),
+    "requestedOn" TIMESTAMP(3),
+    "closeDate" TIMESTAMP(3),
     "terms" TEXT,
     "billTo" JSONB,
     "shipTo" JSONB,
@@ -161,6 +170,12 @@ CREATE TABLE "Quote" (
     "acumaticaQuoteId" TEXT,
     "acumaticaSyncAt" TIMESTAMP(3),
     "acumaticaSyncError" TEXT,
+    
+    -- Additional Advanced Form Fields
+    "leadTime" TEXT,
+    "holdReason" TEXT,
+    "customerOrder" TEXT,
+    "customAttributes" JSONB,
 
     CONSTRAINT "Quote_pkey" PRIMARY KEY ("id")
 );
@@ -360,6 +375,27 @@ CREATE INDEX "Email_sentAt_idx" ON "Email"("sentAt");
 
 CREATE INDEX "User_email_idx" ON "User"("email");
 CREATE INDEX "User_role_idx" ON "User"("role");
+
+-- Create ErrorLog table
+CREATE TABLE "ErrorLog" (
+    "id" TEXT NOT NULL,
+    "relatedType" TEXT,
+    "relatedId" TEXT,
+    "stage" TEXT NOT NULL,
+    "userFriendly" TEXT NOT NULL,
+    "raw" TEXT NOT NULL,
+    "retryable" BOOLEAN NOT NULL DEFAULT false,
+    "payload" JSONB,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "ErrorLog_pkey" PRIMARY KEY ("id")
+);
+
+-- Create indexes for ErrorLog
+CREATE INDEX "ErrorLog_relatedType_relatedId_idx" ON "ErrorLog"("relatedType", "relatedId");
+CREATE INDEX "ErrorLog_retryable_idx" ON "ErrorLog"("retryable");
+CREATE INDEX "ErrorLog_createdAt_idx" ON "ErrorLog"("createdAt");
 
 -- Create unique constraints
 CREATE UNIQUE INDEX "Lead_email_key" ON "Lead"("email");

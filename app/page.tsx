@@ -1,12 +1,17 @@
 'use client'
 
+import { memo, useCallback } from 'react'
 import { Button } from '@/components/ui/button'
 import { RefreshCw } from 'lucide-react'
 import { useDashboardData } from '@/lib/hooks/use-dashboard-data'
 import { DashboardStats } from '@/components/dashboard-stats'
 
-export default function Dashboard() {
+const Dashboard = memo(function Dashboard() {
   const { data: dashboardData, isLoading: loading, error, refetch } = useDashboardData()
+  
+  const handleRefresh = useCallback(() => {
+    refetch()
+  }, [refetch])
 
   if (loading) {
     return (
@@ -24,7 +29,7 @@ export default function Dashboard() {
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
         <div className="text-center">
           <p className="text-red-500 mb-4">Failed to load dashboard data. Please try refreshing.</p>
-          <Button onClick={() => refetch()}>
+          <Button onClick={handleRefresh}>
             <RefreshCw className="h-4 w-4 mr-2" />
             Retry
           </Button>
@@ -52,7 +57,7 @@ export default function Dashboard() {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => refetch()}
+              onClick={handleRefresh}
               disabled={loading}
             >
               <RefreshCw className={`h-4 w-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
@@ -66,10 +71,12 @@ export default function Dashboard() {
           accounts={dashboardData.accounts}
           opportunities={dashboardData.opportunities}
           lastUpdated={dashboardData.lastUpdated}
-          onRefresh={() => refetch()}
+          onRefresh={handleRefresh}
           loading={loading}
         />
       </div>
     </div>
   )
-}
+})
+
+export default Dashboard

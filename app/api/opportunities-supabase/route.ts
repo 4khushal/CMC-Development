@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { supabase } from '@/lib/supabase'
-import { logger } from '@/lib/logger'
+import { persistentMockStore } from '@/lib/persistent-mock-store'
 
-// GET /api/opportunities-supabase - List opportunities from Supabase
+// GET /api/opportunities-supabase - List opportunities from persistent mock store
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url)
@@ -12,72 +11,59 @@ export async function GET(req: NextRequest) {
     const search = searchParams.get('search') || ''
     const stage = searchParams.get('stage') || ''
 
-    // Build where clause
-    const where: any = {}
-    
+    let filteredOpportunities = [...persistentMockStore.opportunities.getAll()]
+
+    // Apply filters
     if (accountId) {
-      where.accountId = accountId
+      filteredOpportunities = filteredOpportunities.filter(opp => opp.accountId === accountId)
     }
 
     if (search) {
-      where.name = { ilike: `%${search}%` }
-    }
-
-    if (stage) {
-      where.stage = stage
-    }
-
-    // Get opportunities with pagination
-    const { data: opportunities, error, count } = await supabase
-      .from('Opportunity')
-      .select(`
-        *,
-        Account:accountId (
-          id,
-          name,
-          type,
-          primaryBrand
-        )
-      `)
-      .match(where)
-      .order('name', { ascending: true })
-      .range((page - 1) * limit, page * limit - 1)
-
-    if (error) {
-      logger.error('Failed to fetch opportunities from Supabase', { error })
-      return NextResponse.json(
-        { error: 'Failed to fetch opportunities' },
-        { status: 500 }
+      const searchLower = search.toLowerCase()
+      filteredOpportunities = filteredOpportunities.filter(opp =>
+        opp.name?.toLowerCase().includes(searchLower) ||
+        opp.description?.toLowerCase().includes(searchLower)
       )
     }
 
+    if (stage) {
+      filteredOpportunities = filteredOpportunities.filter(opp => opp.stage === stage)
+    }
+
+    // Apply pagination
+    const total = filteredOpportunities.length
+    const startIndex = (page - 1) * limit
+    const endIndex = startIndex + limit
+    const paginatedOpportunities = filteredOpportunities.slice(startIndex, endIndex)
+
     return NextResponse.json({
-      opportunities: opportunities || [],
+      opportunities: paginatedOpportunities,
       pagination: {
         page,
         limit,
-        total: count || 0,
-        totalPages: Math.ceil((count || 0) / limit)
+        total,
+        totalPages: Math.ceil(total / limit)
+      }
+    }, {
+      headers: {
+        'Cache-Control': 'public, max-age=60, s-maxage=60',
       }
     })
   } catch (error) {
-    logger.error('Failed to fetch opportunities from Supabase', { error })
+    console.error('Error fetching opportunities:', error)
     return NextResponse.json(
-      { error: 'Failed to fetch opportunities' },
+      { error: 'Internal server error', details: error instanceof Error ? error.message : 'Unknown error' },
       { status: 500 }
     )
   }
 }
 
-// POST /api/opportunities-supabase - Create opportunity in Supabase
+// POST /api/opportunities-supabase - Create new opportunity
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json()
-    logger.info('Creating opportunity in Supabase', { 
-      name: body.name,
-      accountId: body.accountId
-    })
-    
+    console.log('Creating opportunity:', body)
+
     // Validate required fields
     if (!body.name) {
       return NextResponse.json(
@@ -86,66 +72,44 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    if (!body.accountId) {
-      return NextResponse.json(
-        { error: 'Account ID is required' },
-        { status: 400 }
-      )
-    }
-
     // Generate unique ID
-    const opportunityId = `opp-${Date.now()}-${Math.floor(Math.random() * 10000)}`
-    
+    const opportunityId = `opp-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`
+
     // Prepare opportunity data
     const opportunityData = {
       id: opportunityId,
       name: body.name,
-      accountId: body.accountId,
+      accountId: body.accountId || null,
+      accountName: body.accountName || null,
       stage: body.stage || 'PROSPECTING',
       amount: body.amount || 0,
-      probability: body.probability || 25,
+      probability: body.probability || 10,
+      closeDate: body.closeDate || new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString(),
+      owner: body.owner || null,
       description: body.description || null,
-      assignedTo: body.assignedTo || null,
-      expectedCloseDate: body.expectedCloseDate || null,
-      leadSource: body.leadSource || null,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString()
     }
 
-    // Insert opportunity into Supabase
-    const { data: newOpportunity, error: opportunityError } = await supabase
-      .from('Opportunity')
-      .insert([opportunityData])
-      .select(`
-        *,
-        Account:accountId (
-          id,
-          name,
-          type,
-          primaryBrand
-        )
-      `)
-      .single()
+    // Add opportunity to persistent mock store
+    const newOpportunity = persistentMockStore.opportunities.add(opportunityData)
 
-    if (opportunityError) {
-      logger.error('Failed to create opportunity in Supabase', { error: opportunityError })
+    if (!newOpportunity) {
+      console.error('Failed to create opportunity in mock store')
       return NextResponse.json(
-        { error: 'Failed to create opportunity', details: opportunityError.message },
+        { error: 'Failed to create opportunity' },
         { status: 500 }
       )
     }
 
-    logger.info('Opportunity created successfully in Supabase', { 
-      opportunityId: newOpportunity.id,
-      name: newOpportunity.name
-    })
+    console.log('Opportunity created successfully:', newOpportunity.id)
 
     return NextResponse.json({
       opportunity: newOpportunity,
       message: 'Opportunity created successfully'
     }, { status: 201 })
   } catch (error) {
-    logger.error('Error creating opportunity in Supabase', { error })
+    console.error('Error creating opportunity:', error)
     return NextResponse.json(
       { error: 'Failed to create opportunity', details: error instanceof Error ? error.message : 'Unknown error' },
       { status: 500 }

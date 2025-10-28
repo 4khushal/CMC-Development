@@ -1,0 +1,15 @@
+{
+  "name": "Acumatica Sync Test Account",
+  "type": "CUSTOMER",
+  "email": "sync.test@example.com",
+  "phone": "555-999-0000",
+  "website": "https://sync-test.com",
+  "primaryBrand": "PU",
+  "billingAddress": {
+    "street": "123 Sync Street",
+    "city": "Test City",
+    "state": "CA",
+    "zipCode": "90210",
+    "country": "US"
+  }
+}

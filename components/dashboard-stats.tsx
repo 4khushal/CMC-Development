@@ -222,12 +222,6 @@ export const DashboardStats = memo(function DashboardStats({
                 New Opportunity
               </Link>
             </Button>
-            <Button asChild variant="outline" className="h-20 flex-col">
-              <Link href="/quotes/new">
-                <FileText className="h-6 w-6 mb-2" />
-                New Quote
-              </Link>
-            </Button>
           </div>
         </CardContent>
       </Card>

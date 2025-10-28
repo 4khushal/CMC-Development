@@ -1,144 +1,162 @@
 'use client'
 
 import { useState } from 'react'
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { createClient } from '@supabase/supabase-js'
+import { LoginSchema } from '@/lib/validation'
 import { useRouter } from 'next/navigation'
+import { Eye, EyeOff, Loader2, AlertCircle } from 'lucide-react'
+import AuthLayout from '@/components/auth-layout'
+import { useAuth } from '@/lib/auth-context'
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://ojaxkztfxsgrrcntackh.supabase.co',
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9qYXhrenRmeHNncnJjbnRhY2toIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTkzMzI2NDAsImV4cCI6MjA3NDkwODY0MH0.UM7nwcmMOLqaq4BYQVXRz0RC32uJ_77iNbmlyLlE_so'
-)
+type LoginFormData = {
+  email: string
+  password: string
+}
 
 export default function LoginPage() {
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
+  const [isLoading, setIsLoading] = useState(false)
   const router = useRouter()
+  const { login } = useAuth()
 
-  const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setLoading(true)
-    setError('')
+  const {
+    register,
+    handleSubmit,
+    formState: { errors },
+    setError: setFormError
+  } = useForm<LoginFormData>({
+    resolver: zodResolver(LoginSchema),
+    defaultValues: {
+      email: '',
+      password: ''
+    }
+  })
+
+  const onSubmit = async (data: LoginFormData) => {
+    setIsLoading(true)
 
     try {
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email,
-        password,
-      })
-
-      if (error) {
-        setError(error.message)
-      } else {
+      console.log('LoginPage: Attempting login...')
+      const success = await login(data.email, data.password)
+      
+      if (success) {
+        console.log('LoginPage: Login successful, redirecting to dashboard')
+        // AuthContext handles the redirect automatically
         router.push('/')
         router.refresh()
-      }
-    } catch (err) {
-      setError('An unexpected error occurred')
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const handleSignUp = async () => {
-    setLoading(true)
-    setError('')
-
-    try {
-      const { data, error } = await supabase.auth.signUp({
-        email,
-        password,
-      })
-
-      if (error) {
-        setError(error.message)
       } else {
-        setError('Check your email for the confirmation link!')
+        console.log('LoginPage: Login failed')
       }
-    } catch (err) {
-      setError('An unexpected error occurred')
+    } catch (error) {
+      console.error('Login error:', error)
+      // Error handling is now done by the auth context
     } finally {
-      setLoading(false)
+      setIsLoading(false)
     }
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
+    <AuthLayout>
+      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 to-indigo-100 py-12 px-4 sm:px-6 lg:px-8">
       <div className="max-w-md w-full space-y-8">
-        <div>
-          <h2 className="mt-6 text-center text-3xl font-extrabold text-gray-900">
+        <div className="text-center">
+          <h2 className="mt-6 text-3xl font-extrabold text-gray-900">
             Carlsbad Manufacturing CRM
           </h2>
-          <p className="mt-2 text-center text-sm text-gray-600">
+          <p className="mt-2 text-sm text-gray-600">
             Sign in to your account
           </p>
         </div>
         
-        <Card>
-          <CardHeader>
-            <CardTitle>Login</CardTitle>
-            <CardDescription>
+        <Card className="shadow-xl border-0">
+          <CardHeader className="space-y-1">
+            <CardTitle className="text-2xl text-center">Welcome back</CardTitle>
+            <CardDescription className="text-center">
               Enter your credentials to access the CRM system
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <form onSubmit={handleLogin} className="space-y-4">
-              <div>
+            <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+              <div className="space-y-2">
                 <Label htmlFor="email">Email address</Label>
                 <Input
                   id="email"
-                  name="email"
                   type="email"
                   autoComplete="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="mt-1"
+                  placeholder="Enter your email"
+                  {...register('email')}
+                  className={`transition-colors ${errors.email ? 'border-red-500 focus:border-red-500' : ''}`}
                 />
+                {errors.email && (
+                  <div className="flex items-center gap-1 text-sm text-red-600">
+                    <AlertCircle className="h-4 w-4" />
+                    {errors.email.message}
+                  </div>
+                )}
               </div>
               
-              <div>
+              <div className="space-y-2">
                 <Label htmlFor="password">Password</Label>
-                <Input
-                  id="password"
-                  name="password"
-                  type="password"
-                  autoComplete="current-password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="mt-1"
-                />
+                <div className="relative">
+                  <Input
+                    id="password"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete="current-password"
+                    placeholder="Enter your password"
+                    {...register('password')}
+                    className={`pr-10 transition-colors ${errors.password ? 'border-red-500 focus:border-red-500' : ''}`}
+                  />
+                  <button
+                    type="button"
+                    className="absolute inset-y-0 right-0 pr-3 flex items-center"
+                    onClick={() => setShowPassword(!showPassword)}
+                  >
+                    {showPassword ? (
+                      <EyeOff className="h-4 w-4 text-gray-400 hover:text-gray-600" />
+                    ) : (
+                      <Eye className="h-4 w-4 text-gray-400 hover:text-gray-600" />
+                    )}
+                  </button>
+                </div>
+                {errors.password && (
+                  <div className="flex items-center gap-1 text-sm text-red-600">
+                    <AlertCircle className="h-4 w-4" />
+                    {errors.password.message}
+                  </div>
+                )}
               </div>
 
-              {error && (
-                <div className="text-red-600 text-sm text-center">
-                  {error}
-                </div>
-              )}
-
-              <div className="space-y-2">
+              <div className="space-y-3">
                 <Button
                   type="submit"
-                  className="w-full"
-                  disabled={loading}
+                  className="w-full bg-blue-600 hover:bg-blue-700 text-white transition-colors"
+                  disabled={isLoading}
                 >
-                  {loading ? 'Signing in...' : 'Sign in'}
+                  {isLoading ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      Signing in...
+                    </>
+                  ) : (
+                    'Sign in'
+                  )}
                 </Button>
                 
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="w-full"
-                  onClick={handleSignUp}
-                  disabled={loading}
-                >
-                  {loading ? 'Creating account...' : 'Create account'}
-                </Button>
+                <div className="text-center">
+                    <span className="text-sm text-gray-600">Don&apos;t have an account? </span>
+                  <button
+                    type="button"
+                    className="text-sm text-blue-600 hover:text-blue-700 font-medium transition-colors"
+                    onClick={() => router.push('/register')}
+                  >
+                    Create account
+                  </button>
+                </div>
               </div>
             </form>
           </CardContent>
@@ -146,10 +164,11 @@ export default function LoginPage() {
 
         <div className="text-center">
           <p className="text-sm text-gray-600">
-            Demo credentials: admin@carlsbadmanufacturing.com / password123
+            Demo credentials: kushalnandan9@gmail.com / TestPassword123!
           </p>
         </div>
       </div>
     </div>
+    </AuthLayout>
   )
 }

@@ -87,7 +87,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       description: body.description || `Converted from lead: ${lead.firstName} ${lead.lastName}`,
       taxZone: 'AVALARA',
       taxRegistrationId: null,
-      primaryBrand: body.primaryBrand || lead.brand || null,
+      branch: body.primaryBrand || lead.brand || null,
       customerId: customerId,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString()

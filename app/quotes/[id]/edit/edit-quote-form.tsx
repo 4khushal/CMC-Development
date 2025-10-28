@@ -9,6 +9,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Plus, Trash2 } from 'lucide-react'
+import { useAlertModals } from '@/lib/alert-utils'
 
 interface LineItem {
   id: string
@@ -132,6 +133,7 @@ const US_STATES = [
 export default function EditQuoteForm({ quote }: EditQuoteFormProps) {
   const router = useRouter()
   const [saving, setSaving] = useState(false)
+  const { showErrorAlert, showSuccessAlert } = useAlertModals()
 
   // Form state
   const [formData, setFormData] = useState({
@@ -257,8 +259,8 @@ export default function EditQuoteForm({ quote }: EditQuoteFormProps) {
         updatedAt: new Date().toISOString()
       }
 
-      const response = await fetch(`/api/quotes/${quote.id}`, {
-        method: 'PATCH',
+      const response = await fetch(`/api/quotes-supabase/${quote.id}`, {
+        method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
         },
@@ -269,11 +271,11 @@ export default function EditQuoteForm({ quote }: EditQuoteFormProps) {
         router.push(`/quotes/${quote.id}`)
       } else {
         // Error handled by try-catch
-        alert('Failed to update quote. Please try again.')
+        showErrorAlert('Failed to update quote. Please try again.')
       }
     } catch (error) {
       // Error logged by error boundary
-      alert('Error updating quote. Please try again.')
+      showErrorAlert('Error updating quote. Please try again.')
     } finally {
       setSaving(false)
     }

@@ -1,0 +1,180 @@
+{
+  "UsrCCSubTotal": {
+    "value": null
+  },
+  "UsrCCRequestedTransferDate": {
+    "value": "2024-08-26"
+  },
+  "Status": {
+    "value": "Closed Won"
+  },
+  "ShipVia": {
+    "value": "CCWOLWDA"
+  },
+  "ShipToContactOverride": {
+    "value": true
+  },
+  "ShipToContact": {
+    "Phone1": {
+      "value": "843-804-8088"
+    },
+    "Email": {
+      "value": "caitlin.lemesurier@thecardygroup.com"
+    },
+    "BusinessName": {
+      "value": "CHARLESTON PLACE HOTEL C/O: SMITH DRAY LINE"
+    },
+    "Attention": {
+      "value": "MELODY PALMER"
+    }
+  },
+  "ShipToAddressOverride": {
+    "value": true
+  },
+  "ShipToAddress": {
+    "Validated": {
+      "value": true
+    },
+    "State": {
+      "value": "SC"
+    },
+    "PostalCode": {
+      "value": "29418"
+    },
+    "Country": {
+      "value": "US"
+    },
+    "City": {
+      "value": "North Charleston"
+    },
+    "AddressLine2": {
+      "value": ""
+    },
+    "AddressLine1": {
+      "value": "8350 Patriot Boulevard"
+    }
+  },
+  "ShippingSettings": {
+    "ShipVia": {
+      "value": "CCWOLWDA"
+    }
+  },
+  "RequestedOn": {
+    "value": "2024-08-26"
+  },
+  "OrderType": {
+    "value": "QT"
+  },
+  "OrderTotal": {
+    "value": 14552
+  },
+  "OrderNbr": {
+    "value": "QT690014"
+  },
+  "LeadTime": {
+    "value": "8-9 Weeks"
+  },
+  "HoldReason": {
+    "value": "Ready to Convert"
+  },
+  "FinancialSettings": {
+    "Terms": {
+      "value": "5050"
+    },
+    "Branch": {
+      "value": "PU"
+    }
+  },
+  "ExternalRef": {
+    "value": ""
+  },
+  "Description": {
+    "value": "1.5 x standard Xander pricing, per LD"
+  },
+  "CustomerOrder": {
+    "value": "PO 1217-0134"
+  },
+  "CustomerID": {
+    "value": "1133947"
+  },
+  "custom": {
+    "Document": {
+      "AttributeRSMCONFIRM": {
+        "value": false
+      },
+      "AttributePONUMBER": {
+        "value": "PO 1217-0134"
+      },
+      "AttributePAYMENTEMA": {
+        "value": null
+      },
+      "AttributeHANDEMAIL": {
+        "value": false
+      },
+      "AttributeEMAILDFA": {
+        "value": "mford@bhc.com"
+      },
+      "AttributeDRAWRQDATE": {
+        "value": null
+      },
+      "AttributeDFASENT": {
+        "value": false
+      },
+      "AttributeCLOSEDATE": {
+        "value": "2025-08-23"
+      },
+      "AttributeCCINFO": {
+        "value": false
+      }
+    }
+  },
+  "CuryPremiumFreightAmt": {
+    "value": 2314.54
+  },
+  "BillToContactOverride": {
+    "value": true
+  },
+  "BillToContact": {
+    "Phone1": {
+      "value": "416.355.3532"
+    },
+    "Email": {
+      "value": "caitlin.lemesurier@thecardygroup.com"
+    },
+    "BusinessName": {
+      "value": "CHARLESTON PLACE PROPCO LLC C/O THE CARDY GROUP"
+    },
+    "Attention": {
+      "value": "CAITLIN LEMESURIER"
+    }
+  },
+  "BillToAddressOverride": {
+    "value": true
+  },
+  "BillToAddress": {
+    "Validated": {
+      "value": false
+    },
+    "State": {
+      "value": "ON"
+    },
+    "PostalCode": {
+      "value": "M4T 1W1"
+    },
+    "Country": {
+      "value": "CA"
+    },
+    "City": {
+      "value": "Toronto"
+    },
+    "AddressLine2": {
+      "value": ""
+    },
+    "AddressLine1": {
+      "value": "Suite 300"
+    }
+  },
+  "Date": {
+    "value": "2024-05-09"
+  }
+}

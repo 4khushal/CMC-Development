@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea'
 import { ArrowLeft, Save, Loader2 } from 'lucide-react'
 import Link from 'next/link'
+import { useAlertModals } from '@/lib/alert-utils'
 
 interface Lead {
   id: string
@@ -77,6 +78,7 @@ export default function EditLeadPage() {
   const router = useRouter()
   const params = useParams()
   const leadId = params.id as string
+  const { showErrorAlert, showSuccessAlert } = useAlertModals()
 
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -139,12 +141,12 @@ export default function EditLeadPage() {
           qualificationNotes: leadData.qualificationNotes || ''
         })
       } else {
-        alert('Lead not found')
+        showErrorAlert('Lead not found')
         router.push('/leads')
       }
     } catch (error) {
       console.error('Error fetching lead:', error)
-      alert('Error loading lead data')
+      showErrorAlert('Error loading lead data')
     } finally {
       setLoading(false)
     }
@@ -165,15 +167,15 @@ export default function EditLeadPage() {
       })
 
       if (response.ok) {
-        alert('Lead updated successfully!')
+        showSuccessAlert('Lead updated successfully!')
         router.push(`/leads/${leadId}`)
       } else {
         const error = await response.json()
-        alert(`Error updating lead: ${error.error}`)
+        showErrorAlert(`Error updating lead: ${error.error}`)
       }
     } catch (error) {
       console.error('Error updating lead:', error)
-      alert('Error updating lead. Please try again.')
+      showErrorAlert('Error updating lead. Please try again.')
     } finally {
       setSaving(false)
     }

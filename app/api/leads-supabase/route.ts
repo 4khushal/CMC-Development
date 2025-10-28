@@ -1,10 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { supabase } from '@/lib/supabase'
-import { CustomerSyncService } from '@/lib/customer-sync'
+import { persistentMockStore } from '@/lib/persistent-mock-store'
 
-// Function to generate a unique Lead ID
+// Generate unique lead ID
 function generateLeadId(): string {
-  return `lead-${Date.now()}-${Math.floor(Math.random() * 1000)}`
+  return `lead-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`
 }
 
 // GET /api/leads-supabase - Get all leads
@@ -15,50 +14,32 @@ export async function GET(req: NextRequest) {
     const status = searchParams.get('status') || ''
     const brand = searchParams.get('brand') || ''
 
-    let query = supabase
-      .from('Lead')
-      .select('*')
-      .order('createdAt', { ascending: false })
+    let filteredLeads = [...persistentMockStore.leads.getAll()]
 
     // Apply filters
     if (search) {
-      query = query.or(`firstName.ilike.%${search}%,lastName.ilike.%${search}%,company.ilike.%${search}%,email.ilike.%${search}%`)
+      const searchLower = search.toLowerCase()
+      filteredLeads = filteredLeads.filter(lead => 
+        lead.firstName.toLowerCase().includes(searchLower) ||
+        lead.lastName.toLowerCase().includes(searchLower) ||
+        lead.company.toLowerCase().includes(searchLower) ||
+        lead.email.toLowerCase().includes(searchLower)
+      )
     }
     if (status && status !== 'all') {
-      query = query.eq('status', status)
+      filteredLeads = filteredLeads.filter(lead => lead.status === status)
     }
     if (brand && brand !== 'all') {
-      query = query.eq('brand', brand)
+      filteredLeads = filteredLeads.filter(lead => lead.brand === brand)
     }
-
-    const { data: leads, error } = await query
-
-    if (error) {
-      // Error logged by logger
-      return NextResponse.json({ error: error.message }, { status: 500 })
-    }
-
-    // Map the data to include proper structure (matching actual database schema)
-    const mappedLeads = leads?.map(lead => ({
-      ...lead,
-      // Map database fields to expected interface
-      dataSource: lead.source || 'WEBSITE',
-      qualificationNotes: lead.notes || '',
-      leadScore: 0, // Default value since this field doesn't exist in DB
-      productInterest: '', // Default value since this field doesn't exist in DB
-      // Ensure all fields have proper defaults
-      company: lead.company || '',
-      phone: lead.phone || '',
-      city: lead.city || '',
-      state: lead.state || '',
-      country: lead.country || 'US',
-      marketSegment: lead.marketSegment || 'RESIDENTIAL',
-      contactRole: lead.contactRole || 'HOMEOWNER'
-    })) || []
 
     return NextResponse.json({
-      leads: mappedLeads,
-      total: mappedLeads.length
+      leads: filteredLeads,
+      total: filteredLeads.length
+    }, {
+      headers: {
+        'Cache-Control': 'public, max-age=30, s-maxage=30', // Cache for 30 seconds
+      }
     })
   } catch (error) {
     console.error('Error fetching leads:', error)
@@ -92,6 +73,16 @@ export async function POST(req: NextRequest) {
     // Generate unique ID
     const leadId = generateLeadId()
 
+    // Temporarily disable automatic assignment
+    const state = body.state?.trim() || null
+    const assignment = { assignedTo: 'Default', assignmentReason: 'Manual assignment disabled' }
+    
+    console.log('Lead assignment determined:', {
+      state,
+      assignedTo: assignment.assignedTo,
+      reason: assignment.assignmentReason
+    })
+
     // Prepare lead data with validation (matching actual database schema)
     const leadPayload = {
       id: leadId,
@@ -103,44 +94,43 @@ export async function POST(req: NextRequest) {
       jobTitle: body.jobTitle?.trim() || null,
       address: body.address?.trim() || null,
       city: body.city?.trim() || null,
-      state: body.state?.trim() || null,
+      state: state,
       zipCode: body.zipCode?.trim() || null,
       country: body.country?.trim() || 'US',
-      source: body.dataSource || 'WEBSITE',
-      status: body.status || 'NEW',
-      marketSegment: body.marketSegment || 'RESIDENTIAL',
-      contactRole: body.contactRole || 'HOMEOWNER',
-      brand: body.brand || 'APU',
+      source: 'WEBSITE',
+      status: 'NEW',
+      marketSegment: 'RESIDENTIAL',
+      contactRole: 'HOMEOWNER',
+      brand: 'APU',
       notes: body.qualificationNotes?.trim() || null,
-      assignedTo: body.assignedTo?.trim() || null,
+      assignedTo: assignment.assignedTo, // Use automatic assignment
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString()
     }
 
+    // Note: owner_code field removed as it doesn't exist in database schema
+
     console.log('Creating lead with payload:', leadPayload)
 
-    const { data: lead, error } = await supabase
-      .from('Lead')
-      .insert([leadPayload])
-      .select()
-      .single()
-
-    if (error) {
-      // Error logged by logger
-      return NextResponse.json({ 
-        error: `Database error: ${error.message}`,
-        details: error
-      }, { status: 500 })
+    // Add to mock data for development
+    const newLead = {
+      ...leadPayload,
+      leadScore: Math.floor(Math.random() * 100) + 1, // Random lead score
+      dataSource: 'WEBSITE',
+      productInterest: body.productInterest?.trim() || null,
+      qualificationNotes: body.qualificationNotes?.trim() || null,
+      convertedToAccountId: null,
+      convertedToContactId: null,
+      convertedToOpportunityId: null
     }
 
-    console.log('Lead created successfully:', lead)
+    persistentMockStore.leads.add(newLead)
 
-    // Note: Automatic conversion is disabled - leads will only be converted manually via Convert button
-    console.log('Lead created and ready for manual conversion via Convert button')
+    console.log('Lead created successfully (Mock data):', newLead)
 
     return NextResponse.json({ 
-      lead,
-      message: 'Lead created successfully. Use the Convert button to convert to Account, Contact, and Opportunity.'
+      lead: newLead,
+      message: 'Lead created successfully (Mock data). Use the Convert button to convert to Account, Contact, and Opportunity.'
     }, { status: 201 })
   } catch (error) {
     console.error('Error creating lead:', error)

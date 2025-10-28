@@ -1,0 +1,6 @@
+{
+  "quoteName": "Customer ID Test Quote",
+  "amount": 7500,
+  "opportunityId": "opp-1760462704991-483",
+  "description": "Testing Customer ID retrieval from Account through Opportunity"
+}

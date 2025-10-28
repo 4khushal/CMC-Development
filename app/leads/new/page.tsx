@@ -8,8 +8,10 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import { USStatesSelect } from '@/components/ui/us-states-select'
 import { ArrowLeft, Save } from 'lucide-react'
 import Link from 'next/link'
+import { useAlertModals } from '@/lib/alert-utils'
 
 const brands = [
   { value: 'APU', label: 'APU' },
@@ -44,9 +46,28 @@ const marketSegments = [
   { value: 'PUBLIC', label: 'Public' },
 ]
 
+const salespersonIds = [
+  { value: 'CMC-AM', label: 'CMC-AM' },
+  { value: 'CMC-BM', label: 'CMC-BM' },
+  { value: 'CMC-MF', label: 'CMC-MF' },
+  { value: 'CMC-TG', label: 'CMC-TG' },
+  { value: 'CMC-NA', label: 'CMC-NA' },
+  { value: 'WEB-SR', label: 'WEB-SR' },
+  { value: 'WEB-CM', label: 'WEB-CM' },
+  { value: 'WEB-TS', label: 'WEB-TS' },
+  { value: 'WEB-OM', label: 'WEB-OM' },
+  { value: 'WEB-KA', label: 'WEB-KA' },
+  { value: 'WEB-GT', label: 'WEB-GT' },
+  { value: 'CMC-SM', label: 'CMC-SM' },
+  { value: 'CMC-CV', label: 'CMC-CV' },
+  { value: 'CMC-LD', label: 'CMC-LD' },
+  { value: 'CMC-SAV', label: 'CMC-SAV' },
+]
+
 export default function NewLeadPage() {
   const router = useRouter()
   const [loading, setLoading] = useState(false)
+  const { showErrorAlert, showSuccessAlert } = useAlertModals()
   const [formData, setFormData] = useState({
     firstName: '',
     lastName: '',
@@ -57,13 +78,14 @@ export default function NewLeadPage() {
     city: '',
     state: '',
     zipCode: '',
-    country: '',
+    country: 'US',
     brand: '',
     dataSource: '',
     productInterest: '',
     contactRole: '',
     marketSegment: '',
     qualificationNotes: '',
+    ownerCode: '',
   })
 
   const handleInputChange = (field: string, value: string) => {
@@ -77,19 +99,19 @@ export default function NewLeadPage() {
     try {
       // Validate required fields on frontend
       if (!formData.firstName.trim() || !formData.lastName.trim()) {
-        alert('First name and last name are required')
+        showErrorAlert('First name and last name are required')
         setLoading(false)
         return
       }
 
       if (!formData.brand || !formData.dataSource) {
-        alert('Brand and data source are required')
+        showErrorAlert('Brand and data source are required')
         setLoading(false)
         return
       }
 
       if (!formData.email || formData.email.trim() === '') {
-        alert('Email is required')
+        showErrorAlert('Email is required')
         setLoading(false)
         return
       }
@@ -109,15 +131,15 @@ export default function NewLeadPage() {
       console.log('Response:', result)
 
       if (response.ok) {
-        alert('Lead created successfully!')
+        showSuccessAlert('Lead created successfully!')
         router.push(`/leads/${result.lead.id}`)
       } else {
         console.error('Lead creation failed:', result)
-        alert(`Error creating lead: ${result.error || 'Unknown error'}`)
+        showErrorAlert(`Error creating lead: ${result.error || 'Unknown error'}`)
       }
     } catch (error) {
       console.error('Error creating lead:', error)
-      alert(`An error occurred while creating the lead: ${error instanceof Error ? error.message : 'Unknown error'}`)
+      showErrorAlert(`An error occurred while creating the lead: ${error instanceof Error ? error.message : 'Unknown error'}`)
     } finally {
       setLoading(false)
     }
@@ -222,10 +244,10 @@ export default function NewLeadPage() {
                   </div>
                   <div>
                     <Label htmlFor="state">State</Label>
-                    <Input
-                      id="state"
+                    <USStatesSelect
                       value={formData.state}
-                      onChange={(e) => handleInputChange('state', e.target.value)}
+                      onValueChange={(value) => handleInputChange('state', value)}
+                      placeholder="Select state"
                     />
                   </div>
                 </div>
@@ -242,12 +264,20 @@ export default function NewLeadPage() {
                   </div>
                   <div>
                     <Label htmlFor="country">Country</Label>
-                    <Input
-                      id="country"
-                      value={formData.country}
-                      onChange={(e) => handleInputChange('country', e.target.value)}
-                      placeholder="US"
-                    />
+                    <Select value={formData.country} onValueChange={(value) => handleInputChange('country', value)}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select country" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="US">United States</SelectItem>
+                        <SelectItem value="CA">Canada</SelectItem>
+                        <SelectItem value="MX">Mexico</SelectItem>
+                        <SelectItem value="GB">United Kingdom</SelectItem>
+                        <SelectItem value="DE">Germany</SelectItem>
+                        <SelectItem value="FR">France</SelectItem>
+                        <SelectItem value="AU">Australia</SelectItem>
+                      </SelectContent>
+                    </Select>
                   </div>
                 </div>
               </CardContent>
@@ -318,6 +348,22 @@ export default function NewLeadPage() {
                       {marketSegments.map((segment) => (
                         <SelectItem key={segment.value} value={segment.value}>
                           {segment.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div>
+                  <Label htmlFor="ownerCode">Salesperson ID</Label>
+                  <Select value={formData.ownerCode} onValueChange={(value) => handleInputChange('ownerCode', value)}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select salesperson" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {salespersonIds.map((salesperson) => (
+                        <SelectItem key={salesperson.value} value={salesperson.value}>
+                          {salesperson.label}
                         </SelectItem>
                       ))}
                     </SelectContent>

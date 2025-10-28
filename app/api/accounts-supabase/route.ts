@@ -1,9 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { supabase } from '@/lib/supabase'
-import { logger } from '@/lib/logger'
+import { persistentMockStore } from '@/lib/persistent-mock-store'
 import { CustomerSyncService } from '@/lib/customer-sync'
 
-// GET /api/accounts-supabase - List accounts from Supabase
+// Generate unique account ID
+function generateAccountId(): string {
+  return `acc-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`
+}
+
+// GET /api/accounts-supabase - List accounts from persistent mock store
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url)
@@ -12,54 +16,43 @@ export async function GET(req: NextRequest) {
     const search = searchParams.get('search') || ''
     const type = searchParams.get('type') || ''
 
-    // Build where clause
-    const where: any = {}
-    
+    let filteredAccounts = [...persistentMockStore.accounts.getAll()]
+
+    // Apply filters
     if (search) {
-      where.name = { ilike: `%${search}%` }
-    }
-
-    if (type) {
-      where.type = type
-    }
-
-    // Get accounts with pagination
-    const { data: accounts, error, count } = await supabase
-      .from('Account')
-      .select('*', { count: 'exact' })
-      .match(where)
-      .order('name', { ascending: true })
-      .range((page - 1) * limit, page * limit - 1)
-
-    if (error) {
-      logger.error({
-        stage: 'API',
-        userFriendly: 'Failed to fetch accounts from Supabase',
-        raw: error instanceof Error ? error.message : 'Unknown error',
-        retryable: false
-      })
-      return NextResponse.json(
-        { error: 'Failed to fetch accounts' },
-        { status: 500 }
+      const searchLower = search.toLowerCase()
+      filteredAccounts = filteredAccounts.filter(account => 
+        account.name.toLowerCase().includes(searchLower) ||
+        account.website?.toLowerCase().includes(searchLower) ||
+        account.customerId?.toLowerCase().includes(searchLower)
       )
     }
 
+    if (type) {
+      filteredAccounts = filteredAccounts.filter(account => account.industry === type)
+    }
+
+    // Apply pagination
+    const total = filteredAccounts.length
+    const startIndex = (page - 1) * limit
+    const endIndex = startIndex + limit
+    const paginatedAccounts = filteredAccounts.slice(startIndex, endIndex)
+
     return NextResponse.json({
-      accounts: accounts || [],
+      accounts: paginatedAccounts,
       pagination: {
         page,
         limit,
-        total: count || 0,
-        totalPages: Math.ceil((count || 0) / limit)
+        total,
+        totalPages: Math.ceil(total / limit)
+      }
+    }, {
+      headers: {
+        'Cache-Control': 'public, max-age=60, s-maxage=60', // Cache for 1 minute
       }
     })
   } catch (error) {
-    logger.error({
-      stage: 'API',
-      userFriendly: 'Failed to fetch accounts from Supabase',
-      raw: error instanceof Error ? error.message : 'Unknown error',
-      retryable: false
-    })
+    console.error('Error fetching accounts:', error)
     return NextResponse.json(
       { error: 'Failed to fetch accounts' },
       { status: 500 }
@@ -67,11 +60,11 @@ export async function GET(req: NextRequest) {
   }
 }
 
-// POST /api/accounts-supabase - Create account in Supabase
+// POST /api/accounts-supabase - Create account using persistent mock store with Acumatica sync
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json()
-    logger.info('Creating account in Supabase', { 
+    console.log('Creating account in mock store:', { 
       name: body.name,
       type: body.type
     })
@@ -85,7 +78,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Generate unique ID
-    const accountId = `acc-${Date.now()}-${Math.floor(Math.random() * 10000)}`
+    const accountId = generateAccountId()
     
     // Prepare account data
     const accountData = {
@@ -95,138 +88,122 @@ export async function POST(req: NextRequest) {
       email: body.email || null,
       phone: body.phone || null,
       website: body.website || null,
-      address: body.address || null,
-      city: body.city || null,
-      state: body.state || null,
-      zipCode: body.zipCode || null,
-      country: body.country || null,
+      // Legacy address fields (for backward compatibility)
+      address: body.billingAddress?.street || body.address || null,
+      city: body.billingAddress?.city || body.city || null,
+      state: body.billingAddress?.state || body.state || null,
+      zipCode: body.billingAddress?.zipCode || body.zipCode || null,
+      country: body.billingAddress?.country || body.country || null,
+      // New structured address fields
+      billingAddress: body.billingAddress || null,
+      shippingAddress: body.shippingAddress || null,
       industry: body.industry || null,
       annualRevenue: body.annualRevenue || null,
       employeeCount: body.employeeCount || null,
       description: body.description || null,
       assignedTo: body.assignedTo || null,
-      primaryBrand: body.primaryBrand || 'PU',
+      branch: body.branch || body.primaryBrand || 'PU',
+      taxZone: body.taxZone || 'AVALARA',
+      taxRegistrationId: body.taxRegistrationId || null,
+      // Acumatica fields
+      customerId: null, // Will be set after sync
+      acumaticaId: null, // Will be set after sync
+      acumaticaStatus: 'PENDING',
+      acumaticaSyncAt: null,
+      acumaticaSyncError: null,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString()
     }
 
-    // Insert account into Supabase
-    const { data: newAccount, error: accountError } = await supabase
-      .from('Account')
-      .insert([accountData])
-      .select('*')
-      .single()
-
-    if (accountError) {
-      logger.error({
-        stage: 'API',
-        userFriendly: 'Failed to create account in Supabase',
-        raw: accountError instanceof Error ? accountError.message : 'Unknown error',
-        retryable: false
-      })
+    // Add account to persistent mock store
+    const newAccount = persistentMockStore.accounts.add(accountData)
+    
+    if (!newAccount) {
+      console.error('Failed to create account in mock store')
       return NextResponse.json(
-        { error: 'Failed to create account', details: accountError.message },
+        { error: 'Failed to create account' },
         { status: 500 }
       )
     }
 
-    logger.info('Account created successfully in Supabase', { 
+    console.log('Account created successfully in mock store:', { 
       accountId: newAccount.id,
       name: newAccount.name
     })
 
-    // Automatically sync account to Acumatica
+    // Attempt Acumatica sync
     let acumaticaResult = null
     let acumaticaError = null
 
     try {
-      logger.info('Auto-syncing new account to Acumatica', { 
+      console.log('Attempting Acumatica sync', { 
         accountId: newAccount.id,
         name: newAccount.name
       })
 
       acumaticaResult = await CustomerSyncService.syncAccountToAcumatica(newAccount)
 
-      if (acumaticaResult && acumaticaResult.customerId) {
-        logger.info('Account auto-synced successfully to Acumatica', { 
+      if (acumaticaResult && acumaticaResult.success) {
+        console.log('Account synced successfully to Acumatica', { 
           accountId: newAccount.id,
           customerId: acumaticaResult.customerId
         })
 
-        // Update account with Acumatica sync status and customer ID
-        const { error: syncUpdateError } = await supabase
-          .from('Account')
-          .update({
-            acumaticaStatus: 'SYNCED',
-            acumaticaSyncAt: new Date().toISOString(),
-            acumaticaId: acumaticaResult.acumaticaId,
-            customerId: acumaticaResult.customerId,
-            updatedAt: new Date().toISOString()
-          })
-          .eq('id', newAccount.id)
+        // Update account with Acumatica sync results
+        const updatedAccount = persistentMockStore.accounts.update(newAccount.id, {
+          acumaticaStatus: 'SYNCED',
+          acumaticaSyncAt: new Date().toISOString(),
+          acumaticaId: acumaticaResult.acumaticaId,
+          customerId: acumaticaResult.customerId,
+          acumaticaSyncError: null,
+          updatedAt: new Date().toISOString()
+        })
 
-        if (syncUpdateError) {
-          logger.error({
-            stage: 'API',
-            userFriendly: 'Error updating account sync status after auto-sync',
-            raw: syncUpdateError instanceof Error ? syncUpdateError.message : 'Unknown error',
-            retryable: false,
-            relatedId: newAccount.id
-          })
-        } else {
-          // Update the newAccount object with sync results
+        if (updatedAccount) {
           newAccount.acumaticaStatus = 'SYNCED'
           newAccount.acumaticaSyncAt = new Date().toISOString()
           newAccount.acumaticaId = acumaticaResult.acumaticaId
           newAccount.customerId = acumaticaResult.customerId
+          newAccount.acumaticaSyncError = null
         }
-
       } else {
-        throw new Error('Failed to auto-sync account to Acumatica - no CustomerID returned')
+        throw new Error('Acumatica sync failed - no success response')
       }
-
-    } catch (acumaticaErr) {
-      logger.error({
-        stage: 'API',
-        userFriendly: 'Error auto-syncing account to Acumatica',
-        raw: acumaticaErr instanceof Error ? acumaticaErr.message : 'Unknown error',
-        retryable: true,
-        relatedId: newAccount.id
+    } catch (syncError) {
+      acumaticaError = syncError instanceof Error ? syncError.message : 'Unknown Acumatica error'
+      
+      console.error('Acumatica sync failed', { 
+        accountId: newAccount.id,
+        error: acumaticaError
       })
-      acumaticaError = acumaticaErr instanceof Error ? acumaticaErr.message : 'Unknown Acumatica error'
 
       // Update account with error status
-      await supabase
-        .from('Account')
-        .update({
-          acumaticaStatus: 'ERROR',
-          acumaticaSyncError: acumaticaError,
-          updatedAt: new Date().toISOString()
-        })
-        .eq('id', newAccount.id)
+      const updatedAccount = persistentMockStore.accounts.update(newAccount.id, {
+        acumaticaStatus: 'ERROR',
+        acumaticaSyncError: acumaticaError,
+        updatedAt: new Date().toISOString()
+      })
 
-      // Update the newAccount object with error status
-      newAccount.acumaticaStatus = 'ERROR'
-      newAccount.acumaticaSyncError = acumaticaError
+      if (updatedAccount) {
+        newAccount.acumaticaStatus = 'ERROR'
+        newAccount.acumaticaSyncError = acumaticaError
+      }
     }
 
+    // Return response with account and Acumatica sync results
     return NextResponse.json({
       account: newAccount,
       message: 'Account created successfully',
       acumatica: {
-        success: acumaticaResult && acumaticaResult.customerId,
+        success: acumaticaResult?.success || false,
         error: acumaticaError,
         customerId: acumaticaResult?.customerId || null,
-        acumaticaId: acumaticaResult?.acumaticaId || null
+        acumaticaId: acumaticaResult?.acumaticaId || null,
+        message: acumaticaResult?.message || acumaticaError
       }
     }, { status: 201 })
   } catch (error) {
-    logger.error({
-      stage: 'API',
-      userFriendly: 'Error creating account in Supabase',
-      raw: error instanceof Error ? error.message : 'Unknown error',
-      retryable: false
-    })
+    console.error('Error creating account:', error instanceof Error ? error.message : 'Unknown error')
     return NextResponse.json(
       { error: 'Failed to create account', details: error instanceof Error ? error.message : 'Unknown error' },
       { status: 500 }

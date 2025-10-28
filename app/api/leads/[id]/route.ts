@@ -4,6 +4,7 @@ import { withAuth, withRBAC, validateBrandAccess, handleApiError } from '@/lib/a
 import { UpdateLeadSchema } from '@/lib/validation'
 import { updateLeadScore } from '@/lib/dedupe'
 import { logger } from '@/lib/logger'
+import { getLeadAssignment } from '@/lib/lead-assignment'
 
 const prisma = new PrismaClient()
 
@@ -56,9 +57,26 @@ export const PATCH = withAuth(async (req: NextRequest, { params }: { params: { i
       return Response.json({ error: 'Forbidden' }, { status: 403 })
     }
 
+    // Determine automatic assignment if state is being updated
+    let finalUpdateData = { ...updateData }
+    if (updateData.state !== undefined) {
+      const state = updateData.state?.trim() || null
+      const assignment = getLeadAssignment(state)
+      
+      console.log('Lead assignment updated:', {
+        leadId: params.id,
+        state,
+        assignedTo: assignment.assignedTo,
+        reason: assignment.assignmentReason
+      })
+
+      // Add automatic assignment to update data
+      finalUpdateData.assignedTo = assignment.assignedTo
+    }
+
     const lead = await prisma.lead.update({
       where: { id: params.id },
-      data: updateData,
+      data: finalUpdateData,
       include: {
         convertedAccount: true,
         convertedContact: true,
@@ -71,7 +89,10 @@ export const PATCH = withAuth(async (req: NextRequest, { params }: { params: { i
       await updateLeadScore(lead.id)
     }
 
-    logger.info('Lead updated', { leadId: lead.id })
+    logger.info('Lead updated', { 
+      leadId: lead.id,
+      assignedTo: finalUpdateData.assignedTo || existingLead.assignedTo
+    })
 
     return Response.json({ lead })
   } catch (error) {

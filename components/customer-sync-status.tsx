@@ -34,23 +34,26 @@ export function CustomerSyncStatus({
     setSyncError(null)
 
     try {
-      // Fetch account data first
-      const response = await fetch(`/api/accounts-supabase/${accountId}`)
-      if (!response.ok) {
-        throw new Error('Failed to fetch account data')
-      }
+      // Use the resync API endpoint
+      const response = await fetch(`/api/accounts/${accountId}/resync`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        }
+      })
 
-      const { account } = await response.json()
-      
-      // Sync to Acumatica
-      const result = await CustomerSyncService.syncAccountToAcumatica(account)
-      
-      setStatus('SYNCED')
-      setAcumaticaId(result.acumaticaId)
-      setSyncError(null)
+      const result = await response.json()
 
-      if (onSyncComplete) {
-        onSyncComplete(result)
+      if (response.ok && result.success) {
+        setStatus('SYNCED')
+        setAcumaticaId(result.acumatica.acumaticaId)
+        setSyncError(null)
+
+        if (onSyncComplete) {
+          onSyncComplete(result.acumatica)
+        }
+      } else {
+        throw new Error(result.error || 'Sync failed')
       }
     } catch (error) {
       console.error('Sync failed:', error)
@@ -109,7 +112,7 @@ export function CustomerSyncStatus({
           </div>
           <Button
             onClick={handleSync}
-            disabled={isLoading || status === 'SYNCED'}
+            disabled={isLoading}
             size="sm"
             variant="outline"
           >
